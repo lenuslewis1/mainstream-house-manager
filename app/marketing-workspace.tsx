@@ -1,4 +1,5 @@
 "use client";
+import { useCurrentMonth } from "./record-month";
 import TopScrollArea from "./top-scroll-area";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Copy, Download, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
@@ -48,8 +49,10 @@ function DatePostsModal({date,posts,onEdit,onNew,onClose}:{date:string;posts:Mar
 }
 export default function MarketingWorkspace({focusPostId="",onFocusHandled}:{focusPostId?:string;onFocusHandled?:()=>void}={}) {
   const confirm=useSiteConfirm();const [posts,setPosts]=useState<MarketingPost[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
-  const [tab,setTab]=useState("Calendar"),[month,setMonth]=useState(today().slice(0,7)),[day,setDay]=useState(""),[viewDate,setViewDate]=useState(""),[channelFilter,setChannelFilter]=useState(""),[statusFilter,setStatusFilter]=useState("");
+  const [tab,setTab]=useState("Calendar"),[selectedMonth,setMonth]=useState<string | null>(null),[day,setDay]=useState(""),[viewDate,setViewDate]=useState(""),[channelFilter,setChannelFilter]=useState(""),[statusFilter,setStatusFilter]=useState("");
   const [selected,setSelected]=useState<string[]>([]),[campaign,setCampaign]=useState(""),[goal,setGoal]=useState(""),[audience,setAudience]=useState(""),[tone,setTone]=useState("Friendly and professional"),[channel,setChannel]=useState("Instagram"),[start,setStart]=useState(today()),[count,setCount]=useState(5),[drafts,setDrafts]=useState<MarketingPost[]>([]),[editing,setEditing]=useState<MarketingPost|null>(null);
+  const currentMonth = useCurrentMonth();
+  const month = selectedMonth ?? currentMonth;
   async function load() {try{setPosts((await api()).posts);setError("");}catch(e){setError((e as Error).message);}finally{setLoading(false);}}
   useEffect(()=>{void load();},[]);
   useEffect(()=>{if(!focusPostId || loading)return;const post=posts.find(p=>p.id===focusPostId);if(post){setTab("Calendar");setMonth(post.date.slice(0,7));setDay(post.date);setEditing(post);}onFocusHandled?.();},[focusPostId,loading,posts,onFocusHandled]);

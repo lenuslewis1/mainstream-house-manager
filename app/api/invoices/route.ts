@@ -8,10 +8,12 @@ export const runtime = "edge";
 type Order = { title: string; client: string; price: string; currency: string; order_breakdown: string };
 type Customer = { contact_person: string; phone: string; email: string; location: string };
 
-export async function GET() {
+export async function GET(request: Request) {
   if (!(await getChatGPTUser("finance"))) return Response.json({ error: "Sign in required" }, { status: 401 });
   try {
-    const data = await db.prepare("SELECT * FROM invoices ORDER BY updated_at DESC, id DESC LIMIT 200").all<Omit<InvoiceRecord, "line_items"> & { line_items: string }>();
+    const month = new URL(request.url).searchParams.get("month") || "";
+    if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return Response.json({ error: "Choose a valid invoice month." }, { status: 400 });
+    const data = await db.prepare("SELECT * FROM invoices WHERE ($1 = '' OR LEFT(issue_date, 7) = $1) ORDER BY updated_at DESC, id DESC LIMIT 200").bind(month).all<Omit<InvoiceRecord, "line_items"> & { line_items: string }>();
     return Response.json({ invoices: data.results.map(invoice => ({ ...invoice, line_items: JSON.parse(invoice.line_items) })) });
   } catch (error) {
     console.error("Unable to list invoices", error);
