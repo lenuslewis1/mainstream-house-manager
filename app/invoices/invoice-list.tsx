@@ -43,7 +43,7 @@ export default function InvoiceList() {
     <header className="invoice-toolbar"><a href="/"><ArrowLeft size={17}/> Back to workspace</a><button type="button" className="invoice-print-button" disabled={creating} onClick={() => void create()}><Plus size={16}/>{creating ? "Creating…" : "New invoice"}</button></header>
     <section className="invoice-library">
       <p className="invoice-library-eyebrow">MAINSTREAM HOUSE / BILLING</p><h1>Invoices</h1><p>Create an invoice directly, or open one created from an order.</p>
-      <RecordMonthFilter month={recordMonth} onChange={setSelectedMonth}/>
+      <RecordMonthFilter month={recordMonth} currentMonth={currentMonth} onChange={setSelectedMonth}/>
       {error && <div role="alert" className="invoice-error">{error} <button onClick={() => void load()}>Retry</button></div>}
       {loading ? <p role="status">Loading invoices…</p> : visible.length === 0 ? <div className="invoice-library-empty"><h2>No invoices in this period</h2><p>You can create your first invoice without attaching an order.</p><button className="invoice-print-button" disabled={creating} onClick={() => void create()}><Plus size={16}/> New invoice</button></div> : <>
         <div className="invoice-library-rows">{visible.map(invoice => <a className="invoice-library-row" href={`/invoices/${invoice.id}`} key={invoice.id}>

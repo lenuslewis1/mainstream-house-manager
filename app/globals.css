@@ -326,3 +326,80 @@ td{border-color:#f2eaf3;color:#6a5b70}
 @media (max-width: 650px) { .order-breakdown-row { grid-template-columns: 1fr 1fr; } }
 
 .invoice-breakdown { margin: .4rem 0 0; padding-left: 1.2rem; font-size: .88em; line-height: 1.45; }
+
+.record-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin: 0 0 20px;
+  padding: 12px;
+  border: 1px solid #e9dfed;
+  border-radius: 14px;
+  background: #fff;
+  color: #241331;
+}
+.invoice-library .record-period { margin-top: 20px; }
+.record-period-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.record-period-icon {
+  display: grid;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 10px;
+  background: #f9e8f2;
+  color: #9f2a6c;
+}
+.record-period-field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.record-period-field span { color: #654d70; font-size: 11px; font-weight: 700; }
+.record-period-field input {
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid #eadfec;
+  border-radius: 6px;
+  background: #fbf8fc;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.record-period-arrows, .record-period-shortcuts { display: flex; gap: 4px; }
+.record-period-arrows button, .record-period-shortcuts button {
+  display: grid;
+  min-height: 36px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #60476c;
+}
+.record-period-arrows button { width: 36px; border-color: #eadfec; }
+.record-period-shortcuts { padding: 3px; border-radius: 10px; background: #f5eff7; }
+.record-period-shortcuts button { padding: 0 12px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.record-period button:not(:disabled):hover { background: #f7e6f0; color: #7b2056; }
+.record-period button[aria-pressed="true"] {
+  border-color: #e8dced;
+  background: #fff;
+  color: #5b225a;
+  box-shadow: 0 1px 3px #24133112;
+}
+.record-period button:disabled { cursor: default; }
+.record-period :is(button, input):focus-visible { outline: 2px solid #a52b72; outline-offset: 2px; }
+@media (max-width: 480px) {
+  .record-period { padding: 10px; gap: 10px; }
+  .record-period-picker { width: 100%; }
+  .record-period-arrows { margin-left: auto; }
+  .record-period-shortcuts { width: 100%; }
+  .record-period-shortcuts button { flex: 1; min-height: 40px; }
+}
