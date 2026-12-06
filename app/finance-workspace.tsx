@@ -7,10 +7,16 @@ import { csvText, financeCategories, inPeriod, orderBalances, recordDate, type R
 import { AlertMessage } from "./site-alert";
 import PomaaForm from "./pomaa-form";
 import { ProfitHeadline, OrderProfitPanel } from "./profit-panel";
+import { RecordMonthFilter } from "./record-month";
 type Budget = { month: string; currency: string; revenue_target: string; expense_limit: string };
 type Props = { items: ReportRecord[]; vendors: {id: string; name: string}[]; loading: boolean; busyId: string; onDelete: (item: ReportRecord) => void; onEdit: (item: ReportRecord) => void; onStatus: (item: ReportRecord, status: string) => void; onRecord: (direction: "Income" | "Expense", order?: ReportRecord, category?: "Salary" | "Allowance" | "Printing & production") => void; onOpenOrder: (id: string) => void };
 function download(name: string, rows: unknown[][]) { const url = URL.createObjectURL(new Blob([csvText(rows)], {type:"text/csv;charset=utf-8;"})); const link = document.createElement("a"); link.href=url; link.download=name; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); }
 const decimal = (value: number) => (value/100).toFixed(2);
+function calendarMonthRange(value: string) {
+  const end = new Date(`${value}-01T00:00:00Z`);
+  end.setUTCMonth(end.getUTCMonth()+1,0);
+  return {start:`${value}-01`,end:end.toISOString().slice(0,10)};
+}
 const tabs = ["Summary","Transactions","Order profit","Order balances","Budgets","Reports"] as const;
 const monthRanges = [1,2,3,6,12,24] as const;
 type MonthRange = typeof monthRanges[number];
@@ -34,6 +40,7 @@ export default function FinanceWorkspace({items:rawItems,vendors,loading,busyId,
   const monthStart = `${today.slice(0, 7)}-01`;
   const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
   const { start, end } = dateRange ?? { start: monthStart, end: monthEnd };
+  const selectedMonth = start && start.endsWith("-01") && end === calendarMonthRange(start.slice(0,7)).end ? start.slice(0,7) : "";
   const [orderFilter,setOrderFilter]=useState("");
   const [balanceView,setBalanceView]=useState<"owing" | "all">("owing");
   const [query,setQuery] = useState(""); const [direction,setDirection] = useState(""); const [status,setStatus] = useState(""); const [category,setCategory] = useState("");
@@ -61,7 +68,12 @@ export default function FinanceWorkspace({items:rawItems,vendors,loading,busyId,
   function exportReport() { download(`mainstream-monthly-report-${currency}-${monthRange}m.csv`,[["Month","Revenue (cash received)","Expenses","Profit","Currency"],...months.map(m=>[m.key,...[m.revenue,m.expenses,m.profit].map(decimal),currency])]); }
   return <section className="finance-workspace" aria-label="Finance management">
     <div className="fin-toolbar"><div><span className="section-number">MONEY / MAINSTREAM HOUSE</span><h2>Your money at a glance</h2></div><div className="fin-actions"><button className="primary-button" onClick={()=>onRecord("Income")}><Plus size={16}/> Add income</button><button className="outline-button" onClick={()=>onRecord("Expense")}><Plus size={16}/> Add expense</button><button className="outline-button" onClick={()=>onRecord("Expense",undefined,"Salary")}><Plus size={16}/> Add salary</button><button className="outline-button" onClick={()=>onRecord("Expense",undefined,"Allowance")}><Plus size={16}/> Add allowance</button><button className="outline-button" onClick={()=>window.print()}><Printer size={16}/> Print report</button></div></div>
-    <div className="fin-filters"><label>Currency<select value={currency} onChange={e=>setCurrency(e.target.value)}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label><label>From<input type="date" value={start} max={end || undefined} onChange={e=>selectDateRange({start:e.target.value,end})}/></label><label>To<input type="date" value={end} min={start || undefined} onChange={e=>selectDateRange({start,end:e.target.value})}/></label><button className="outline-button" aria-pressed={dateRange === null} onClick={()=>selectDateRange(null)}>This month</button><button className="outline-button" aria-pressed={dateRange !== null && !start && !end} onClick={()=>selectDateRange({start:"",end:""})}>All time</button></div>
+    <RecordMonthFilter month={selectedMonth} currentMonth={today.slice(0,7)} customPeriod={Boolean((start || end) && !selectedMonth)} onChange={value=>{
+      if(value === null) { selectDateRange(null); return; }
+      if(!value) { selectDateRange({start:"",end:""}); return; }
+      selectDateRange(calendarMonthRange(value));
+    }}/>
+    <div className="fin-filters"><label>Currency<select value={currency} onChange={e=>setCurrency(e.target.value)}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label><label>From<input type="date" value={start} max={end || undefined} onChange={e=>selectDateRange({start:e.target.value,end})}/></label><label>To<input type="date" value={end} min={start || undefined} onChange={e=>selectDateRange({start,end:e.target.value})}/></label></div>
     <p className="fin-caption">{start || end ? `${start || "Beginning"} — ${end || "Today and future dates"}` : "All time"} · {currency}. Order costs, linked payments and revenue all use the order creation month. Later payments stay in that month; no income or debt is carried into another month. A reporting month, when set, takes priority. General entries otherwise use their transaction date.</p>
     <TopScrollArea className="fin-tabs" role="tablist" aria-label="Finance views">{tabs.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>setTab(t)}>{t}</button>)}</TopScrollArea>
     {loading ? <p>Loading financial records…</p> : <>

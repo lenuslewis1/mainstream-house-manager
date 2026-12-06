@@ -403,3 +403,19 @@ td{border-color:#f2eaf3;color:#6a5b70}
   .record-period-shortcuts { width: 100%; }
   .record-period-shortcuts button { flex: 1; min-height: 40px; }
 }
+
+/* Month controls shared by record views and Financials. */
+.record-month-controls{display:flex;align-items:center;gap:8px}
+.record-month-trigger{display:flex;align-items:center;justify-content:space-between;gap:20px;width:150px;min-height:38px;padding:0 14px;border:1px solid #e5e7eb;border-radius:22px;background:#fff;color:#4b5563;font:inherit;font-size:13px;font-weight:400;box-shadow:0 1px 4px #18223008;cursor:pointer}
+.record-period-field .record-month-trigger span{font-size:13px;font-weight:400;color:inherit}
+.record-period-field .record-month-year{width:86px;height:38px;border:1px solid #e5e7eb;border-radius:22px;background:#fff;padding:0 10px;font-size:13px;font-weight:400;color:#4b5563}
+.record-month-menu{z-index:80;width:var(--radix-select-trigger-width);overflow:hidden;border:1px solid #e5e7eb;border-radius:22px;background:#fff;color:#4b5563;box-shadow:0 4px 14px #18223010}
+.record-month-options{max-height:216px;padding:8px 0;scrollbar-width:thin;scrollbar-color:#d1d5db transparent}
+.record-month-option{display:flex;align-items:center;min-height:34px;padding:0 17px;font-size:13px;outline:none;cursor:pointer;user-select:none}
+.record-month-option[data-state=checked]{background:#d9efff;color:#374151}
+.record-month-option[data-highlighted]{background:#eef7ff}
+.record-month-option[data-state=checked][data-highlighted]{background:#d9efff}
+.record-period .record-month-trigger:not(:disabled):hover{background:#fafcfe;color:#374151}
+.finance-workspace .record-period{margin-bottom:0}
+@media(max-width:480px){.record-period-icon{display:none}.record-period-picker{gap:8px}.record-month-trigger{width:132px}.record-period-arrows button{width:30px}.record-period-arrows{gap:2px}}
+@media print{.finance-workspace .record-period{display:none!important}}
