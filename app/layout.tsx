@@ -9,12 +9,13 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: { title: "Mainstream Manager", capable: true },
   other: {
+    "apple-mobile-web-app-capable": "yes",
     "codex-preview": "development",
   },
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
-    apple: "/pwa/apple-touch-icon.png",
+    apple: { url: "/pwa/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
   },
 };
 
