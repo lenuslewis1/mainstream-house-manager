@@ -254,6 +254,33 @@ td{border-color:#f2eaf3;color:#6a5b70}
 .auth-card button:disabled{opacity:.55;cursor:not-allowed}
 .auth-card .auth-link{display:block;font-size:13px;margin:18px auto 0;text-decoration:underline;text-underline-offset:3px;background:transparent;border:0;color:#513763;cursor:pointer}
 .auth-card .auth-error{color:#a72a24;margin:0}
+.auth-install { display: none; }
+@media (display-mode: browser) and (pointer: coarse) {
+  .auth-shell[data-auth-mode=signin] .auth-install {
+    display: grid;
+    gap: 12px;
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid #e5dbe8;
+  }
+}
+.auth-install-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #927b9e;
+  border-radius: 8px;
+  background: #fff;
+  color: #301c43;
+  font-size: 14px;
+  font-weight: 600;
+}
+.auth-install-button:hover { background: #f6eff8; }
+.auth-card .auth-install-help { margin: 0; color: #513763; }
 @keyframes auth-arrive{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:480px){.auth-shell{padding:32px 20px}.auth-card{padding:28px 26px}.auth-card h1{font-size:28px}}
 @media(prefers-reduced-motion:reduce){.auth-photo,.auth-card input,.auth-card button[type=submit]{transition:none}.auth-card{animation:none}}

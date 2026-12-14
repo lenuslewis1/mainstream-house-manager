@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { getAuthClient } from "@/lib/auth/client";
 import { safeReturnTo } from "@/lib/auth/return-to";
+import { InstallAppButton } from "./install-app-button";
 
 export default function SignIn() {
   const [email, setEmail] = useState("");
@@ -68,5 +69,6 @@ export default function SignIn() {
     {mode === "signin" && <a className="auth-link" href="/auth/forgot-password">Forgot password?</a>}
     <button className="auth-link" disabled={busy} onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); setError(""); setMessage(""); }}>{mode === "signup" ? "Already have an account? Sign in" : "First time here? Create an account"}</button>
     {mode === "signin" && <button className="auth-link" disabled={busy || !email} onClick={async () => { setBusy(true); setError(""); try { await sendCode(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not send code."); } finally { setBusy(false); } }}>Verify an existing account</button>}
+    <InstallAppButton />
   </section></main>;
 }
