@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
-    apple: { url: "/pwa/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    apple: { url: "/pwa/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" },
   },
 };
 

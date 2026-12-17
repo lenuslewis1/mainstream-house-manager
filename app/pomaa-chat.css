@@ -1,0 +1,66 @@
+.pomaa-workspace { display: grid; gap: 16px; }
+.pomaa-switch { display: flex; flex-wrap: wrap; gap: 6px; }
+.pomaa-switch button {
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 15px;
+  border: 1px solid #eaddf0; border-radius: 9px; background: #fff;
+  color: #5e4869; font-size: 13px; font-weight: 700;
+}
+.pomaa-switch button[aria-pressed="true"] { background: #311d40; border-color: #311d40; color: #fff; }
+.pomaa-chat-layout {
+  display: grid; grid-template-columns: minmax(190px, 245px) minmax(0, 1fr);
+  min-height: 550px; border: 1px solid #e8dcec; border-radius: 17px;
+  overflow: hidden; background: #fff; color: #241331;
+}
+.pomaa-history {
+  min-width: 0; padding: 18px; border-right: 1px solid #e8dcec; background: #f7f2fa;
+}
+.pomaa-new { width: 100%; justify-content: center; }
+.pomaa-history h3 { display: flex; align-items: center; gap: 7px; margin: 22px 0 9px; color: #61486d; font-size: 13px; }
+.pomaa-history > p { margin: 8px 0; color: #6d5a76; font-size: 13px; line-height: 1.45; }
+.pomaa-history ul { max-height: 420px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.pomaa-history li + li { margin-top: 3px; }
+.pomaa-history li button {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 8px;
+  border: 1px solid transparent; border-radius: 8px; color: #4c3658; text-align: left; font-size: 13px;
+}
+.pomaa-history li svg { flex-shrink: 0; }
+.pomaa-history li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pomaa-history li button:hover, .pomaa-history li button[aria-current="true"] { background: #fff; border-color: #e8dcec; }
+.pomaa-conversation { display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-width: 0; height: clamp(550px, 70vh, 790px); }
+.pomaa-chat-header { display: flex; gap: 10px; align-items: center; padding: 14px 20px; border-bottom: 1px solid #f0e8f1; }
+.pomaa-chat-header > span, .pomaa-welcome-icon {
+  display: grid; flex: none; place-items: center; border-radius: 10px; color: #943969; background: #fae6f1;
+}
+.pomaa-chat-header > span { width: 35px; height: 35px; }
+.pomaa-chat-header h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.pomaa-transcript { overflow: auto; padding: 22px clamp(16px, 4vw, 42px); }
+.pomaa-welcome {
+  display: flex; min-height: 100%; flex-direction: column; align-items: center; justify-content: center;
+  padding: 18px 0; text-align: center;
+}
+.pomaa-welcome-icon { width: 56px; height: 56px; border-radius: 16px; }
+.pomaa-welcome h2 { margin: 15px 0 6px; font-size: clamp(24px, 4vw, 35px); line-height: 1.1; letter-spacing: -.035em; }
+.pomaa-welcome p { margin: 6px 0 19px; color: #6d5a76; font-size: 14px; }
+.pomaa-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.pomaa-starters button { padding: 8px 11px; border: 1px solid #eadfee; border-radius: 9px; color: #583f64; font-size: 12px; }
+.pomaa-starters button:hover { background: #f7eff9; }
+.pomaa-message { width: fit-content; max-width: min(90%, 680px); margin: 0 0 15px; padding: 12px 15px; border-radius: 13px; background: #f6f1f9; color: #372442; }
+.pomaa-message-user { margin-left: auto; background: #f9e8f2; }
+.pomaa-message strong { font-size: 11px; color: #674976; }
+.pomaa-message p { margin: 4px 0 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pomaa-status { color: #6d5a76; font-size: 13px; }
+.pomaa-composer { padding: 12px clamp(14px, 4vw, 42px) 18px; }
+.pomaa-composer-row { display: flex; align-items: end; gap: 8px; padding: 7px; border: 1px solid #e2d2e9; border-radius: 13px; background: #fcf9fd; }
+.pomaa-composer-row:focus-within { border-color: #9f4d84; }
+.pomaa-composer-row textarea { flex: 1; min-width: 0; padding: 7px; border: 0; background: transparent; resize: none; font-size: 14px; }
+.pomaa-composer-row textarea:focus { outline: none; }
+.pomaa-composer-row button { display: grid; flex: none; width: 39px; height: 39px; place-items: center; border-radius: 9px; background: #321e41; color: #fff; }
+.pomaa-workspace button:focus-visible { outline: 2px solid #a33679; outline-offset: 2px; }
+@media (max-width: 710px) {
+  .pomaa-chat-layout { grid-template-columns: minmax(0, 1fr); }
+  .pomaa-history { padding: 12px; border-right: 0; border-bottom: 1px solid #e8dcec; }
+  .pomaa-new { width: auto; }
+  .pomaa-history h3 { margin-top: 12px; }
+  .pomaa-history ul { max-height: 108px; }
+  .pomaa-conversation { height: 520px; }
+}

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ClipboardList, Copy, FileSearch, MessageCircle, Mic, MicOff, Send, Sparkles, WandSparkles } from "lucide-react";
 import { AlertMessage } from "./site-alert";
+import PomaaChat from "./pomaa-chat";
 
 type Mode = "form" | "order" | "ask" | "draft" | "extract";
 type Item = { id: string; kind: string; title: string; client: string };
@@ -38,7 +39,7 @@ const prompts: Record<Mode, string> = {
   extract: "Optional: What quantities, specifications, and deadlines does this file mention?",
 };
 
-export default function AIWorkspace({ items, onOrderAdded, onOpenOrder, onOpenForm }: { items: Item[]; onOrderAdded: () => void; onOpenOrder: (id: string) => void; onOpenForm: (kind: PomaaFormKind, prompt: string) => void }) {
+function PomaaTools({ items, onOrderAdded, onOpenOrder, onOpenForm }: { items: Item[]; onOrderAdded: () => void; onOpenOrder: (id: string) => void; onOpenForm: (kind: PomaaFormKind, prompt: string) => void }) {
   const [mode, setMode] = useState<Mode>("form");
   const [formKind, setFormKind] = useState<PomaaFormKind>("project");
   const [prompt, setPrompt] = useState("");
@@ -113,7 +114,6 @@ export default function AIWorkspace({ items, onOrderAdded, onOpenOrder, onOpenFo
   }
   async function copyResult() { try { await navigator.clipboard.writeText(result); } catch { setError("Could not copy the text. Please select it manually."); } }
   return <section className="ai-workspace" aria-label="Pomaa AI assistant">
-    <div className="ai-heading"><span className="section-number"><Sparkles size={14}/> MAINSTREAM HOUSE AI</span><h2>Meet Pomaa</h2><p>Your AI assistant for dashboard forms, answers, drafts, and attached files.</p></div>
     <div className="ai-mode-grid" role="tablist" aria-label="AI actions">{modes.map(option => <button key={option.key} type="button" role="tab" aria-selected={mode === option.key} className={mode === option.key ? "ai-mode active" : "ai-mode"} onClick={() => selectMode(option.key)}><option.icon size={20}/><strong>{option.title}</strong><span>{option.description}</span></button>)}</div>
     <div className="ai-form-card"><div className="ai-form-heading"><div><span className="section-number">{modes.find(option => option.key === mode)?.title.toUpperCase()}</span><h3>{mode === "form" ? "Describe the entry" : mode === "order" ? "Describe the order" : mode === "ask" ? "Ask a question" : mode === "draft" ? "Tell us what to write" : "Choose a file"}</h3></div><Sparkles size={24}/></div>
       <form onSubmit={event => void submit(event)}>{mode === "form" && <label>Form<select value={formKind} onChange={event => setFormKind(event.target.value as PomaaFormKind)}><option value="project">Order</option><option value="lead">Lead</option><option value="booking">Booking</option><option value="task">Task</option><option value="finance">Finance entry</option><option value="customer">Customer</option><option value="partner">Vendor</option></select></label>}
@@ -135,4 +135,16 @@ export default function AIWorkspace({ items, onOrderAdded, onOpenOrder, onOpenFo
     {created && <div className="ai-result ai-created" role="status"><span className="section-number">ADDED TO ORDERS</span><h3>{created.title}</h3><p>{created.client || "Customer not specified"} · {created.service || "Service not specified"} · {created.currency} {Number(created.price).toFixed(2)} order price</p>{created.warnings?.length > 0 && <ul>{created.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}<button type="button" className="outline-button" onClick={() => onOpenOrder(created.id)}>View order <ArrowRight size={16}/></button></div>}
     {result && <div className="ai-result" role="status"><div className="ai-result-head"><span className="section-number">AI RESULT</span><button type="button" onClick={() => void copyResult()}><Copy size={15}/> Copy</button></div><div className="ai-result-text">{result}</div></div>}
   </section>;
+}
+
+export default function AIWorkspace(props: Parameters<typeof PomaaTools>[0]) {
+  const [view, setView] = useState<"chat" | "tools">("chat");
+  return <div className="pomaa-workspace">
+    <div className="pomaa-switch" role="group" aria-label="Pomaa views">
+      <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}><MessageCircle size={17}/> Chat</button>
+      <button type="button" aria-pressed={view === "tools"} onClick={() => setView("tools")}><WandSparkles size={17}/> Workspace tools</button>
+    </div>
+    <div hidden={view !== "chat"}><PomaaChat/></div>
+    <div hidden={view !== "tools"}><PomaaTools {...props}/></div>
+  </div>;
 }

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>Mainstream House</title>
+<defs>
+<linearGradient id="plum" x2=".75" y2="1"><stop stop-color="#482455"/><stop offset=".7" stop-color="#241331"/><stop offset="1" stop-color="#190d24"/></linearGradient>
+<linearGradient id="fold" x2="0" y2="1"><stop stop-color="#bea6d2"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#plum)"/>
+<path fill="url(#fold)" d="M208 756V330H356V708Q356 756 308 756Z"/>
+<path fill="#fff" d="M208 472V316Q208 268 256 268H367L512 491 657 268H816V554H668V492L512 726 356 492 256 338Q208 358 208 472Z"/>
+<circle cx="742" cy="682" r="82" fill="#e33f8f"/>
+</svg>

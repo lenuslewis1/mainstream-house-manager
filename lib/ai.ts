@@ -7,7 +7,7 @@ export class AIServiceError extends Error {
   constructor(message: string, public status = 503) { super(message); }
 }
 
-export async function aiResponse(instructions: string, content: string | InputPart[], schema?: JsonSchema): Promise<string> {
+export async function aiResponse(instructions: string, content: string | InputPart[], schema?: JsonSchema, history: { role: "user" | "assistant"; content: string }[] = []): Promise<string> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new AIServiceError("AI is not configured yet. Please contact the workspace owner.");
   const controller = new AbortController();
@@ -21,7 +21,7 @@ export async function aiResponse(instructions: string, content: string | InputPa
         store: false,
         reasoning: { effort: "none" },
         instructions,
-        input: [{ role: "user", content }],
+        input: [...history, { role: "user", content }],
         max_output_tokens: schema?.name === "source_tasks" ? 2000 : schema?.name === "marketing_plan" ? 6000 : schema?.name === "form_fields" ? 3000 : schema ? 1200 : 1400,
         ...(schema ? { text: { format: { type: "json_schema", ...schema } } } : {}),
       }),
