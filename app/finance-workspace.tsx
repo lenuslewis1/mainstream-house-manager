@@ -3,14 +3,14 @@ import { stageLabel } from "../lib/order-stages";
 import TopScrollArea from "./top-scroll-area";
 import { useEffect, useState } from "react";
 import { ArrowRight, Download, Plus, Printer, Pencil } from "lucide-react";
-import { financialSummary, cents, money, totals, withOrderExpenses } from "../lib/finance";
+import { cents, money, totals, withOrderExpenses } from "../lib/finance";
 import { csvText, financeCategories, inPeriod, orderBalances, recordDate, type ReportRecord } from "../lib/finance-reports";
 import { AlertMessage } from "./site-alert";
 import PomaaForm from "./pomaa-form";
 import { ProfitHeadline, OrderProfitPanel } from "./profit-panel";
 import { RecordMonthFilter } from "./record-month";
 type Budget = { month: string; currency: string; revenue_target: string; expense_limit: string };
-type Props = { items: ReportRecord[]; vendors: {id: string; name: string}[]; loading: boolean; busyId: string; onDelete: (item: ReportRecord) => void; onEdit: (item: ReportRecord) => void; onStatus: (item: ReportRecord, status: string) => void; onRecord: (direction: "Income" | "Expense", order?: ReportRecord, category?: "Salary" | "Allowance" | "Printing & production") => void; onOpenOrder: (id: string) => void };
+type Props = { items: ReportRecord[]; vendors: {id: string; name: string}[]; loading: boolean; busyId: string; onDelete: (item: ReportRecord) => void; onEdit: (item: ReportRecord) => void; onStatus: (item: ReportRecord, status: string) => void; onRecord: (direction: "Income" | "Expense", order?: ReportRecord, category?: "Salary" | "Allowance" | "Printing & production", currency?: string) => void; onOpenOrder: (id: string) => void };
 function download(name: string, rows: unknown[][]) { const url = URL.createObjectURL(new Blob([csvText(rows)], {type:"text/csv;charset=utf-8;"})); const link = document.createElement("a"); link.href=url; link.download=name; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); }
 const decimal = (value: number) => (value/100).toFixed(2);
 function calendarMonthRange(value: string) {
@@ -18,12 +18,16 @@ function calendarMonthRange(value: string) {
   end.setUTCMonth(end.getUTCMonth()+1,0);
   return {start:`${value}-01`,end:end.toISOString().slice(0,10)};
 }
-const tabs = ["Summary","Transactions","Order profit","Order balances","Budgets","Reports"] as const;
+const tabs = ["Summary","Transactions","Order balances","Order profit","Reports","Budgets"] as const;
 const monthRanges = [1,2,3,6,12,24] as const;
 type MonthRange = typeof monthRanges[number];
 export default function FinanceWorkspace({items:rawItems,vendors,loading,busyId,onDelete,onEdit,onStatus,onRecord,onOpenOrder}: Props) {
   const items=withOrderExpenses(rawItems);
   const [tab,setTab] = useState<typeof tabs[number]>("Summary");
+  useEffect(() => {
+    const nav = document.querySelector(".fin-tabs");
+    if (nav && nav.getBoundingClientRect().top < 0) nav.scrollIntoView({block:"start"});
+  }, [tab]);
   const [currency,setCurrency] = useState("GHS");
   const [monthRange,setMonthRange] = useState<MonthRange>(6);
   const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10));
@@ -43,56 +47,132 @@ export default function FinanceWorkspace({items:rawItems,vendors,loading,busyId,
   const { start, end } = dateRange ?? { start: monthStart, end: monthEnd };
   const selectedMonth = start && start.endsWith("-01") && end === calendarMonthRange(start.slice(0,7)).end ? start.slice(0,7) : "";
   const [orderFilter,setOrderFilter]=useState("");
+  const [balanceSearch,setBalanceSearch] = useState("");
   const [balanceView,setBalanceView]=useState<"owing" | "all">("owing");
   const [query,setQuery] = useState(""); const [direction,setDirection] = useState(""); const [status,setStatus] = useState(""); const [category,setCategory] = useState("");
   const currencies = [...new Set(["GHS",...items.filter(i=>["finance","project","booking"].includes(i.kind)).map(i=>i.currency || "GHS")])].sort();
   const relevant = items.filter(i=>(i.currency || "GHS") === currency);
   const period = relevant.filter(i=>inPeriod(i,start,end));
   const entries = period.filter(i=>i.kind === "finance");
-  const cash = totals(entries); const summary = financialSummary(period,currency);
+  const cash = totals(entries);
+  const profit = cash.revenue - cash.expenses;
   const balances = orderBalances(items,currency).filter(b=>inPeriod(b.order,start,end));
-  const visibleBalances = balanceView === "owing" ? balances.filter(b => b.balance > 0) : balances;
+  const visibleBalances = balances.filter(b => (balanceView === "all" || b.balance > 0) &&
+    [b.order.title,b.order.client].join(" ").toLowerCase().includes(balanceSearch.trim().toLowerCase()));
+  const owingCount = balances.filter(b=>b.balance>0).length;
   const outstanding = balances.reduce((a,b)=>a+b.balance,0), credit = balances.reduce((a,b)=>a+b.credit,0);
   const ledger = entries.filter(i=>(!orderFilter || i.project_id===orderFilter) && (!direction || i.direction===direction) && (!status || i.status===status) && (!category || (i.category || "Other")===category) && (!query || [i.title,i.client,i.notes,i.reference,items.find(o=>o.id===i.project_id)?.title].join(" ").toLowerCase().includes(query.toLowerCase())));
   const ledgerTotals = totals(ledger);
-  const pending = entries.filter(i=>i.kind === "finance" && i.status === "Pending" && i.due_date && i.due_date <= today);
+  const pending = entries.filter(i=>i.status === "Pending");
+  const due = pending.filter(i=>i.due_date && i.due_date <= today);
+  const periodLabel = selectedMonth
+    ? new Date(selectedMonth + "-01T12:00:00Z").toLocaleDateString("en-GB",{month:"long",year:"numeric"})
+    : start || end ? `${start || "Beginning"} – ${end || "No end date"}` : "All time";
   const reportEnd = end ? new Date(`${end}T12:00:00Z`) : new Date();
-  const months = Array.from({length:monthRange},(_,n)=>{ const d=new Date(Date.UTC(reportEnd.getUTCFullYear(),reportEnd.getUTCMonth()-monthRange+1+n,1)); const key=d.toISOString().slice(0,7); const records=entries.filter(i=>recordDate(i).startsWith(key)); const flows=totals(records); return {key,...flows,profit:flows.revenue-flows.expenses}; });
+  const months = Array.from({length:monthRange},(_,n)=>{ const d=new Date(Date.UTC(reportEnd.getUTCFullYear(),reportEnd.getUTCMonth()-monthRange+1+n,1)); const key=d.toISOString().slice(0,7); const records=entries.filter(i=>recordDate(i).startsWith(key)); const flows=totals(records); return {key,...flows,profit:flows.revenue-flows.expenses}; }).filter(m=>!start || m.key>=start.slice(0,7));
   const scale = Math.max(1,...months.flatMap(m=>[m.revenue,m.expenses]));
   function selectDateRange(range: typeof dateRange) {
     setDateRange(range);
     setOrderFilter("");
   }
-  function showProfitRecords(id="") {setOrderFilter(id);setQuery("");setCategory("");setDirection("");setStatus("Completed");setTab("Transactions");}
+  function showTransactions(type="",state="",id="") {
+    setOrderFilter(id);
+    setQuery("");
+    setCategory("");
+    setDirection(type);
+    setStatus(state);
+    setTab("Transactions");
+  }
+  function showProfitRecords(id="") { showTransactions("", "Completed", id); }
+  function showBalances() {
+    setBalanceSearch("");
+    setBalanceView("owing");
+    setTab("Order balances");
+  }
+  const filtered = Boolean(query || orderFilter || category || direction || status);
+  const metrics = [
+    {label:"Money received", value:cash.revenue, tone:"income", open:()=>showTransactions("Income","Completed")},
+    {label:"Expenses", value:cash.expenses, tone:"expense", open:()=>showTransactions("Expense","Completed")},
+    {label:profit<0?"Net loss":"Net profit", value:profit, tone:profit<0?"loss":"profit", open:()=>showProfitRecords()},
+    {label:"Customers owe", value:outstanding, tone:"owed", open:showBalances},
+  ];
   function exportLedger() { download(`mainstream-transactions-${currency}.csv`,[["Reporting date","Transaction date","Title","Customer / payee","Order","Type","Category","Status","Amount","Currency","Payment method","Reference","Notes"],...ledger.map(i=>[recordDate(i),i.due_date || new Date(i.created_at).toISOString().slice(0,10),i.title,i.client,items.find(o=>o.id===i.project_id)?.title || "General",i.direction,i.category || "Other",i.status,i.amount,currency,i.payment_method || "",i.reference || "",i.notes])]); }
   function exportBalances() { download(`mainstream-order-balances-${currency}.csv`,[["Order","Customer","Vendor","Status","Price","Expenses","Received","Customer balance","Customer credit","Profit so far","Currency"],...visibleBalances.map(b=>[b.order.title,b.order.client,vendors.find(v=>v.id===b.order.vendor_id)?.name || "",stageLabel(b.order.status),...[b.price,b.paid,b.received,b.balance,b.credit,b.received-b.paid].map(decimal),currency])]); }
-  function exportReport() { download(`mainstream-monthly-report-${currency}-${monthRange}m.csv`,[["Month","Revenue (cash received)","Expenses","Profit","Currency"],...months.map(m=>[m.key,...[m.revenue,m.expenses,m.profit].map(decimal),currency])]); }
+  function exportReport() { download(`mainstream-monthly-report-${currency}-${months.length}m.csv`,[["Month","Revenue (cash received)","Expenses","Profit","Currency"],...months.map(m=>[m.key,...[m.revenue,m.expenses,m.profit].map(decimal),currency])]); }
   return <section className="finance-workspace" aria-label="Finance management">
-    <div className="fin-toolbar"><div><span className="section-number">MONEY / MAINSTREAM HOUSE</span><h2>Your money at a glance</h2></div><div className="fin-actions"><button className="primary-button" onClick={()=>onRecord("Income")}><Plus size={16}/> Add income</button><button className="outline-button" onClick={()=>onRecord("Expense")}><Plus size={16}/> Add expense</button><button className="outline-button" onClick={()=>onRecord("Expense",undefined,"Salary")}><Plus size={16}/> Add salary</button><button className="outline-button" onClick={()=>onRecord("Expense",undefined,"Allowance")}><Plus size={16}/> Add allowance</button><button className="outline-button" onClick={()=>window.print()}><Printer size={16}/> Print report</button></div></div>
-    <RecordMonthFilter month={selectedMonth} currentMonth={today.slice(0,7)} customPeriod={Boolean((start || end) && !selectedMonth)} onChange={value=>{
-      if(value === null) { selectDateRange(null); return; }
-      if(!value) { selectDateRange({start:"",end:""}); return; }
-      selectDateRange(calendarMonthRange(value));
-    }}/>
-    <div className="fin-filters"><label>Currency<select value={currency} onChange={e=>setCurrency(e.target.value)}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label><label>From<input type="date" value={start} max={end || undefined} onChange={e=>selectDateRange({start:e.target.value,end})}/></label><label>To<input type="date" value={end} min={start || undefined} onChange={e=>selectDateRange({start,end:e.target.value})}/></label></div>
-    <p className="fin-caption">{start || end ? `${start || "Beginning"} — ${end || "Today and future dates"}` : "All time"} · {currency}. Order costs, linked payments and revenue all use the order creation month. Later payments stay in that month; no income or debt is carried into another month. A reporting month, when set, takes priority. General entries otherwise use their transaction date.</p>
-    <TopScrollArea className="fin-tabs" role="tablist" aria-label="Finance views">{tabs.map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>setTab(t)}>{t}</button>)}</TopScrollArea>
+    <div className="fin-toolbar">
+      <h1>Finances</h1>
+      <div className="fin-actions">
+        <button className="primary-button" onClick={()=>onRecord("Income",undefined,undefined,currency)}><Plus size={16}/>Add income</button>
+        <button className="outline-button" onClick={()=>onRecord("Expense",undefined,undefined,currency)}><Plus size={16}/>Add expense</button>
+      </div>
+    </div>
+    <nav className="fin-tabs" aria-label="Finance views">
+      {tabs.map(t=><button aria-current={tab===t?"page":undefined} key={t} onClick={()=>{
+        if(t==="Transactions") showTransactions();
+        else if(t==="Order balances") showBalances();
+        else setTab(t);
+      }}>{t}</button>)}
+    </nav>
+    <div className="finance-period">
+      {tab!=="Budgets" && <details key={tab}>
+        <summary>{periodLabel} <span>Change dates</span></summary>
+        <RecordMonthFilter month={selectedMonth} currentMonth={today.slice(0,7)} customPeriod={Boolean((start || end) && !selectedMonth)} onChange={value=>{
+          selectDateRange(value===null ? null : value ? calendarMonthRange(value) : {start:"",end:""});
+        }}/>
+        <div className="fin-filters">
+          <label>From<input type="date" value={start} max={end || undefined} onChange={e=>selectDateRange({start:e.target.value,end})}/></label>
+          <label>To<input type="date" value={end} min={start || undefined} onChange={e=>selectDateRange({start,end:e.target.value})}/></label>
+        </div>
+      </details>}
+      <select aria-label="Currency" value={currency} onChange={e=>{setCurrency(e.target.value);setOrderFilter("")}}>{currencies.map(c=><option key={c}>{c}</option>)}</select>
+    </div>
     {loading ? <p>Loading financial records…</p> : <>
-    {tab === "Summary" && <><ProfitHeadline records={items} currency={currency} start={start} end={end} onDetails={()=>showProfitRecords()}/><button className="outline-button" onClick={()=>setTab("Order profit")}>View profit for each order →</button><div className="fin-simple-summary"><FinanceMetricChart title="Income, expenses and profit" currency={currency} metrics={[{label:"Money received",value:summary.revenue,tone:"revenue"},{label:"Expenses",value:summary.expenses,tone:"expenses"},{label:"Profit / loss",value:summary.profit,tone:"profit"}]} onSelect={label=>{setOrderFilter("");setQuery("");setCategory("");setStatus("Completed");setDirection(label==="Money received"?"Income":label==="Expenses"?"Expense":"");setTab("Transactions");document.querySelector(".fin-tabs")?.scrollIntoView({behavior:"smooth",block:"start"});}}/><p className="fin-caption">Order costs are included in Expenses automatically. Existing linked expenses count toward the same total.</p></div><p className="fin-explainer">Money received − expenses = profit. Saved order costs count automatically, alongside completed salary, allowance and other expense entries. A negative result is a loss.</p><div className="fin-two"><section className="fin-card"><h3>Customers still owe</h3><strong className="fin-large">{money(outstanding,currency)}</strong><p>Unpaid balances for orders in the selected period. Older orders are excluded when a period is selected.</p>{credit>0 && <p>Customer credit: {money(credit,currency)}</p>}<button className="fin-link" onClick={()=>{setBalanceView("owing");setTab("Order balances");}}>Review balances <ArrowRight size={16}/></button></section><section className="fin-card"><h3>Payments waiting</h3><p>To receive: <strong>{money(cash.pendingIncome,currency)}</strong></p><p>To pay: <strong>{money(cash.pendingExpenses,currency)}</strong></p><p>{pending.length} pending transaction{pending.length===1?"":"s"} due today or earlier within the selected period.</p><button className="fin-link" onClick={()=>{setOrderFilter("");setQuery("");setCategory("");setDirection("");setStatus("Pending");setTab("Transactions");}}>Review pending <ArrowRight size={16}/></button></section></div><CashChart months={months} scale={scale} currency={currency} range={monthRange} onRange={setMonthRange}/></>}
-    {tab === "Transactions" && <><div className="fin-card-head"><div><h3>{status==="Completed" ? direction==="Income" ? "Money received" : direction==="Expense" ? "Expenses" : "Profit breakdown" : "Transactions"}</h3><p className="fin-caption">Showing records in {currency} for the selected dates.</p></div><button className="fin-link" onClick={()=>setTab("Summary")}>Back to summary <ArrowRight size={16}/></button></div><div className="fin-ledger-filters"><label>Order<select value={orderFilter} onChange={e=>setOrderFilter(e.target.value)}><option value="">All orders & general entries</option>{balances.map(b=><option key={b.order.id} value={b.order.id}>{b.order.title}</option>)}</select></label><label>Search<input aria-label="Search financial records" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Customer, order, reference…"/></label><label>Type<select value={direction} onChange={e=>setDirection(e.target.value)}><option value="">All types</option><option>Income</option><option>Expense</option></select></label><label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option><option>Completed</option><option>Pending</option></select></label><label>Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{financeCategories.map(c=><option key={c}>{c}</option>)}</select></label><button className="outline-button" onClick={exportLedger}><Download size={16}/> Export transactions</button></div><p className="fin-caption">{ledger.length} matching records · Money received {money(ledgerTotals.revenue,currency)} · Expenses {money(ledgerTotals.expenses,currency)} · Profit {money(ledgerTotals.revenue-ledgerTotals.expenses,currency)}</p><TopScrollArea className="table-wrap"><table><thead><tr>{["Reporting date","Transaction","Type / category","Amount","Status","Actions"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{ledger.map(i=><tr key={i.id}><td>{recordDate(i)}{i.due_date && i.due_date!==recordDate(i) && <div className="item-kind">Transaction: {i.due_date}</div>}</td><td><strong>{i.title}</strong><div className="item-kind">{i.client || (i.direction === "Expense" ? "No payee" : "No customer")} · {items.find(o=>o.id===i.project_id)?.title || (i.project_id ? "Order unavailable" : "General")}</div>{(i.payment_method || i.reference) && <div className="item-kind">{[i.payment_method,i.reference].filter(Boolean).join(" · ")}</div>}</td><td>{i.direction}<div className="item-kind">{i.category || "Other"}</div></td><td>{money(cents(i.amount),currency)}</td><td>{i.auto_order_cost ? <span className="fin-settled">From order costs</span> : <select aria-label={`Payment status for ${i.title}`} value={i.status} disabled={busyId===i.id} onChange={e=>onStatus(i,e.target.value)}><option>Pending</option><option>Completed</option></select>}</td><td><button className="outline-button" onClick={()=>onEdit(i)}><Pencil size={14}/> {i.auto_order_cost?"Edit order expenses":"Edit"}</button>{i.status==="Pending" && <button className="fin-link" disabled={busyId===i.id} onClick={()=>onStatus(i,"Completed")}>Mark paid</button>}{!i.auto_order_cost&&<button className="fin-link" disabled={busyId===i.id} onClick={()=>onDelete(i)}>Delete</button>}</td></tr>)}</tbody></table></TopScrollArea>{!ledger.length && <p className="fin-empty">No transactions match these filters.</p>}</>}
+    {tab === "Summary" && <>
+      <div className="money-summary">
+        {metrics.map(m=><button key={m.tone} className={`money-tile money-${m.tone}`} onClick={m.open}>
+          <span>{m.label}<ArrowRight size={15}/></span>
+          <strong>{money(m.value,currency)}</strong>
+        </button>)}
+      </div>
+      <p className="fin-caption">Profit is money received minus expenses, including saved order costs. Unpaid balances are excluded.</p>
+      <div className="fin-two">
+        <section className="fin-card">
+          <h3>Customer payments</h3>
+          <p>{owingCount ? `${owingCount} ${owingCount===1?"order has":"orders have"} an unpaid balance.` : "No unpaid orders in this period."}</p>
+          {credit>0 && <p>Customer credit · {money(credit,currency)}</p>}
+          <button className="fin-link" onClick={showBalances}>View balances and record payments <ArrowRight size={16}/></button>
+        </section>
+        <section className="fin-card">
+          <h3>Pending transactions ({pending.length})</h3>
+          {pending.length ? <>
+            <p>To receive · {money(cash.pendingIncome,currency)}<br/>To pay · {money(cash.pendingExpenses,currency)}</p>
+            <button className="fin-link" onClick={()=>showTransactions("","Pending")}>Review pending{due.length ? ` (${due.length} due now)` : ""} <ArrowRight size={16}/></button>
+          </> : <p>No pending payments for this period.</p>}
+        </section>
+      </div>
+      <details className="fin-more"><summary>How profit and dates work</summary>
+        <p>Order costs and payments use the month the order was created. Other transactions use their transaction date. A reporting month overrides either date.</p>
+        <ProfitHeadline records={items} currency={currency} start={start} end={end} onDetails={()=>showProfitRecords()}/>
+      </details>
+    </>}
+    {tab === "Transactions" && <><div className="fin-card-head"><div><h3>{status==="Completed" ? direction==="Income" ? "Money received" : direction==="Expense" ? "Expenses" : "Completed transactions" : status==="Pending" ? "Pending transactions" : "Transactions"}</h3><p className="fin-caption">{status==="Pending" ? "Pending transactions are excluded from profit." : "Use the filters to find a payment or expense."}</p></div><button className="fin-link" onClick={()=>setTab("Summary")}>Back to summary <ArrowRight size={16}/></button></div><div className="fin-ledger-filters"><label>Order<select value={orderFilter} onChange={e=>setOrderFilter(e.target.value)}><option value="">All entries</option>{balances.map(b=><option key={b.order.id} value={b.order.id}>{b.order.title}</option>)}</select></label><label>Search<input aria-label="Search financial records" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name or reference"/></label><label>Type<select value={direction} onChange={e=>setDirection(e.target.value)}><option value="">All types</option><option>Income</option><option>Expense</option></select></label><label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option><option>Completed</option><option>Pending</option></select></label><label>Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{financeCategories.map(c=><option key={c}>{c}</option>)}</select></label>{filtered && <button className="outline-button" onClick={()=>showTransactions()}>Clear filters</button>}<button className="outline-button" onClick={exportLedger}><Download size={16}/> Export transactions</button></div><p className="fin-caption" role="status">{ledger.length} matching {ledger.length===1?"record":"records"} {status==="Pending"
+      ? `· To receive ${money(ledgerTotals.pendingIncome,currency)} · To pay ${money(ledgerTotals.pendingExpenses,currency)}`
+      : `· Received ${money(ledgerTotals.revenue,currency)} · Expenses ${money(ledgerTotals.expenses,currency)}`}</p><TopScrollArea className="table-wrap"><table><thead><tr>{["Reporting date","Transaction","Type / category","Amount","Status","Actions"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{ledger.map(i=><tr key={i.id}><td data-field="Date">{recordDate(i)}{i.due_date && i.due_date!==recordDate(i) && <div className="item-kind">Transaction: {i.due_date}</div>}</td><td><strong>{i.title}</strong><div className="item-kind">{i.client || (i.direction === "Expense" ? "No payee" : "No customer")} · {items.find(o=>o.id===i.project_id)?.title || (i.project_id ? "Order unavailable" : "General")}</div>{(i.payment_method || i.reference) && <div className="item-kind">{[i.payment_method,i.reference].filter(Boolean).join(" · ")}</div>}</td><td data-field="Type">{i.direction}<div className="item-kind">{i.category || "Other"}</div></td><td data-field="Amount">{money(cents(i.amount),currency)}</td><td data-field="Status">{i.auto_order_cost ? <span className="fin-settled">From order costs</span> : <select aria-label={`Payment status for ${i.title}`} value={i.status} disabled={busyId===i.id} onChange={e=>onStatus(i,e.target.value)}><option>Pending</option><option>Completed</option></select>}</td><td><div className="fin-row-actions"><button className="outline-button" onClick={()=>onEdit(i)}><Pencil size={14}/> {i.auto_order_cost?"Edit order expenses":"Edit"}</button>{i.status==="Pending" && <button className="fin-link" disabled={busyId===i.id} onClick={()=>onStatus(i,"Completed")}>{i.direction==="Income"?"Mark received":"Mark paid"}</button>}{!i.auto_order_cost&&<button className="fin-link" disabled={busyId===i.id} onClick={()=>onDelete(i)}>Delete</button>}</div></td></tr>)}</tbody></table></TopScrollArea>{!ledger.length && <p className="fin-empty">No transactions match these filters.</p>}</>}
     {tab === "Order profit" && <OrderProfitPanel records={items} currency={currency} start={start} end={end} onOpenOrder={onOpenOrder} onTransactions={showProfitRecords}/> }
-    {tab === "Order balances" && <><div className="fin-card-head"><div><h3>Order payments and expenses</h3><p className="fin-caption">Showing orders in the selected period. Saved order costs are already included in Expenses. Edit expenses on the order; record only customer payments here. Existing completed linked expenses are included in the same total.</p></div><div className="fin-row-actions"><label>Show <select aria-label="Filter order balances" value={balanceView} onChange={e=>setBalanceView(e.target.value as "owing" | "all")}><option value="owing">Customers owing</option><option value="all">All orders</option></select></label><button className="outline-button" onClick={exportBalances}><Download size={16}/> Export balances</button></div></div><TopScrollArea className="table-wrap"><table><thead><tr>{["Order / customer","Order price","Money received","Expenses","Customer balance","Actions"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{visibleBalances.map(b=><tr key={b.order.id}><td><strong>{b.order.title}</strong><div className="item-kind">{b.order.client || "No customer"} · {stageLabel(b.order.status)}</div><div className="item-kind">{vendors.find(v=>v.id===b.order.vendor_id)?.name || "No vendor"}</div></td><td>{money(b.price,currency)}</td><td>{money(b.received,currency)}</td><td>{money(b.paid,currency)}</td><td>{money(b.balance,currency)}{b.credit>0 && <div className="fin-warning">Credit {money(b.credit,currency)}</div>}</td><td><div className="fin-row-actions"><button className="outline-button" disabled={b.paymentCount>0} title={b.paymentCount>0?"A payment has already been recorded for this order.":undefined} onClick={()=>onRecord("Income",b.order)}>Record payment</button>{b.paymentCount>0 && b.balance>0 && b.pendingPaymentCount===0 && <button className="outline-button" onClick={()=>onRecord("Income",b.order)}>Add installment</button>}{b.pendingPaymentCount>0 && <button className="fin-link" onClick={()=>{setOrderFilter(b.order.id);setCategory("");setDirection("Income");setStatus("Pending");setQuery("");setTab("Transactions");}}>Review pending</button>}{b.paymentCount>0 && b.balance===0 && b.pendingPaymentCount===0 && <span className="fin-settled">Paid in full</span>}<button className="outline-button" onClick={()=>onRecord("Expense",b.order)}>Edit order expenses</button><button className="fin-link" onClick={()=>onOpenOrder(b.order.id)}>View order</button></div></td></tr>)}</tbody></table></TopScrollArea>{!visibleBalances.length && <p className="fin-empty">{balanceView === "owing" ? "No customers owe a balance for this currency and period." : "No orders match this currency and period."}</p>}</>}
+    {tab === "Order balances" && <><div className="fin-card-head"><div><h3>Customer balances</h3><p className="fin-caption">Balance is the order price minus payments received. Order expenses do not reduce what customers owe.</p></div><div className="fin-row-actions"><input type="search" aria-label="Find order or customer" placeholder="Order or customer" value={balanceSearch} onChange={e=>setBalanceSearch(e.target.value)}/><label>Show <select aria-label="Filter order balances" value={balanceView} onChange={e=>setBalanceView(e.target.value as "owing" | "all")}><option value="owing">Customers owing</option><option value="all">All orders</option></select></label><button className="outline-button" onClick={exportBalances}><Download size={16}/> Export balances</button></div></div><TopScrollArea className="table-wrap"><table><thead><tr>{["Order / customer","Order price","Money received","Expenses","Customer balance","Actions"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{visibleBalances.map(b=><tr key={b.order.id}><td><strong>{b.order.title}</strong><div className="item-kind">{b.order.client || "No customer"} · {stageLabel(b.order.status)}</div><div className="item-kind">{vendors.find(v=>v.id===b.order.vendor_id)?.name || "No vendor"}</div></td><td data-field="Price">{money(b.price,currency)}</td><td data-field="Received">{money(b.received,currency)}</td><td data-field="Expenses">{money(b.paid,currency)}</td><td data-field="Balance">{money(b.balance,currency)}{b.credit>0 && <div className="fin-warning">Credit {money(b.credit,currency)}</div>}</td><td><div className="fin-row-actions">{!b.pendingPaymentCount && (!b.paymentCount || b.balance>0) && <button className="outline-button" onClick={()=>onRecord("Income",b.order)}>{b.paymentCount?"Add installment":"Record payment"}</button>}{b.pendingPaymentCount>0 && <button className="fin-link" onClick={()=>{showTransactions("Income","Pending",b.order.id);}}>Review pending</button>}{b.paymentCount>0 && b.balance===0 && b.pendingPaymentCount===0 && <span className="fin-settled">Paid in full</span>}<button className="outline-button" onClick={()=>onRecord("Expense",b.order)}>Edit order expenses</button><button className="fin-link" onClick={()=>onOpenOrder(b.order.id)}>View order</button></div></td></tr>)}</tbody></table></TopScrollArea>{!visibleBalances.length && <p className="fin-empty">{balanceSearch ? "No matching orders." : balanceView === "owing" ? "No customers owe a balance for this currency and period." : "No orders match this currency and period."}</p>}</>}
     {tab === "Budgets" && <BudgetPanel records={relevant} currency={currency}/>}
-    {tab === "Reports" && <><div className="fin-card-head"><div><h3>Income, expenses, and profit report</h3><p className="fin-caption">Last {monthRange} calendar month{monthRange===1?"":"s"} ending {reportEnd.toISOString().slice(0,7)}, restricted to your selected dates. Completed receipts and linked expenses stay in the order creation month, even when paid later. Expenses include saved order costs and completed general expenses, counted once.</p></div><button className="outline-button" onClick={exportReport}><Download size={16}/> Export report</button></div><CashChart months={months} scale={scale} currency={currency} range={monthRange} onRange={setMonthRange}/><TopScrollArea className="table-wrap"><table><thead><tr>{["Month","Revenue (received)","Expenses","Profit"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{months.map(m=><tr key={m.key}><td>{m.key}</td>{[m.revenue,m.expenses,m.profit].map((v,n)=><td key={n}>{money(v,currency)}</td>)}</tr>)}</tbody></table></TopScrollArea><section className="fin-card"><h3>Expense categories in period</h3>{financeCategories.map(c=>({category:c,total:entries.filter(i=>i.direction==="Expense" && i.status==="Completed" && (i.category || "Other")===c).reduce((a,i)=>a+cents(i.amount),0)})).filter(c=>c.total>0).map(c=><div className="fin-breakdown" key={c.category}><span>{c.category}</span><strong>{money(c.total,currency)}</strong></div>)}{!cash.expenses && <p>No completed expenses in this period.</p>}</section></>}
+    {tab === "Reports" && <><div className="fin-card-head"><div><h3>Income, expenses, and profit report</h3><p className="fin-caption">Showing {months.length} {months.length===1?"month":"months"} within the selected dates. Choose a range below to compare full months.</p></div><button className="outline-button" onClick={exportReport}><Download size={16}/> Export report</button></div><CashChart months={months} scale={scale} currency={currency} onRange={value=>{setMonthRange(value);const first=new Date(reportEnd);first.setUTCDate(1);first.setUTCMonth(first.getUTCMonth()-value+1);selectDateRange({start:first.toISOString().slice(0,10),end:calendarMonthRange(reportEnd.toISOString().slice(0,7)).end});}}/><TopScrollArea className="table-wrap"><table><thead><tr>{["Month","Revenue (received)","Expenses","Profit"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{months.map(m=><tr key={m.key}><td>{m.key}</td>{[m.revenue,m.expenses,m.profit].map((v,n)=><td key={n} data-field={["Received","Expenses","Profit"][n]}>{money(v,currency)}</td>)}</tr>)}</tbody></table></TopScrollArea><section className="fin-card"><h3>Expense categories in period</h3>{financeCategories.map(c=>({category:c,total:entries.filter(i=>i.direction==="Expense" && i.status==="Completed" && (i.category || "Other")===c).reduce((a,i)=>a+cents(i.amount),0)})).filter(c=>c.total>0).map(c=><div className="fin-breakdown" key={c.category}><span>{c.category}</span><strong>{money(c.total,currency)}</strong></div>)}{!cash.expenses && <p>No completed expenses in this period.</p>}</section></>}
+    <div className="fin-secondary">
+      <button className="outline-button" onClick={()=>onRecord("Expense",undefined,"Salary",currency)}>Add salary</button>
+      <button className="outline-button" onClick={()=>onRecord("Expense",undefined,"Allowance",currency)}>Add allowance</button>
+      <button className="outline-button" onClick={()=>window.print()}><Printer size={16}/>Print view</button>
+    </div>
     </>}
   </section>;
 }
-function FinanceMetricChart({title,currency,metrics,onSelect}: {title:string;currency:string;metrics:{label:string;value:number;tone:"revenue"|"expenses"|"profit"}[];onSelect:(label:string)=>void}) {
-  const scale = Math.max(1,...metrics.map(metric=>Math.abs(metric.value)));
-  return <section className="fin-card fin-metric-chart" aria-label={title}><h3>{title}</h3><div className="fin-metric-list">{metrics.map(metric=><button className="fin-metric-row" type="button" key={metric.label} onClick={()=>onSelect(metric.label)} aria-label={`View ${metric.label.toLowerCase()} details: ${money(metric.value,currency)}`}><div className="fin-metric-meta"><span>{metric.label}</span><strong>{money(metric.value,currency)}</strong></div><div className="fin-metric-track" aria-hidden="true"><span className={`fin-metric-bar fin-metric-${metric.value<0?"negative":metric.tone}`} style={{width:`${Math.abs(metric.value)/scale*100}%`}}/></div></button>)}</div><p className="fin-caption">Select a bar to see its records. Bars are scaled within this chart.</p></section>;
-}
-function CashChart({months,scale,currency,range,onRange}: {months:{key:string;revenue:number;expenses:number}[];scale:number;currency:string;range:MonthRange;onRange:(range:MonthRange)=>void}) {
-  return <section className="fin-card"><div className="fin-chart-head"><h3>Income and expenses by month</h3><div className="fin-range" role="group" aria-label="Income and expense chart range">{monthRanges.map(count=><button key={count} type="button" aria-pressed={range===count} onClick={()=>onRange(count)}>{count} {count===1?"month":"months"}</button>)}</div></div><TopScrollArea className="fin-chart-scroll"><div className="fin-chart" style={{minWidth:`${Math.max(300,range*54)}px`}} role="img" aria-label={months.map(m=>`${m.key}: received ${money(m.revenue,currency)}, expenses ${money(m.expenses,currency)}`).join("; ")}>{months.map(m=><div key={m.key}><div className="fin-chart-bars"><i className="fin-income" style={{height:`${m.revenue/scale*100}%`}} title={`Received ${money(m.revenue,currency)}`}/><i className="fin-expense" style={{height:`${m.expenses/scale*100}%`}} title={`Expenses ${money(m.expenses,currency)}`}/></div><span>{m.key}</span></div>)}</div></TopScrollArea><p className="fin-caption"><span className="fin-dot fin-income"/> Money received · <span className="fin-dot fin-expense"/> Expenses</p></section>;
+function CashChart({months,scale,currency,onRange}: {months:{key:string;revenue:number;expenses:number}[];scale:number;currency:string;onRange:(range:MonthRange)=>void}) {
+  return <section className="fin-card"><div className="fin-chart-head"><h3>Income and expenses by month</h3><div className="fin-range" role="group" aria-label="Income and expense chart range">{monthRanges.map(count=><button key={count} type="button" aria-pressed={months.length===count} onClick={()=>onRange(count)}>{count} {count===1?"month":"months"}</button>)}</div></div><TopScrollArea className="fin-chart-scroll"><div className="fin-chart" style={{minWidth:`${Math.max(300,months.length*64)}px`}} role="img" aria-label={months.map(m=>`${m.key}: received ${money(m.revenue,currency)}, expenses ${money(m.expenses,currency)}`).join("; ")}>{months.map(m=><div key={m.key}><div className="fin-chart-bars"><i className="fin-income" style={{height:`${m.revenue/scale*100}%`}} title={`Received ${money(m.revenue,currency)}`}/><i className="fin-expense" style={{height:`${m.expenses/scale*100}%`}} title={`Expenses ${money(m.expenses,currency)}`}/></div><span>{m.key}</span></div>)}</div></TopScrollArea><p className="fin-caption"><span className="fin-dot fin-income"/> Money received · <span className="fin-dot fin-expense"/> Expenses</p></section>;
 }
 function BudgetPanel({records,currency}: {records:ReportRecord[];currency:string}) {
   const [budgets,setBudgets]=useState<Budget[]>([]),[month,setMonth]=useState(new Date().toISOString().slice(0,7)),[target,setTarget]=useState("0"),[limit,setLimit]=useState("0"),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
