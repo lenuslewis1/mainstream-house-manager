@@ -114,7 +114,24 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const now=Date.now();
     const changes=[db.prepare("UPDATE work_items SET status = $1, updated_at = $2 WHERE id = $3").bind(status,now,id)];
     if(item.kind === "task") changes.push(db.prepare("INSERT INTO task_updates(id,task_id,author,body,kind,created_at) VALUES($1,$2,$3,$4,'activity',$5)").bind(crypto.randomUUID(),id,actor.displayName,`Stage changed to ${status}`,now));
-    await db.batch(changes);
+    const completingOrder = (item.kind === "project" && status === "Delivered")
+      || (item.kind === "booking" && status === "Completed");
+    if (completingOrder) {
+      changes.push(db.prepare(`
+        WITH completed AS (
+          UPDATE work_items SET status = 'Done', updated_at = $1
+          WHERE kind = 'task' AND task_source_kind = 'order'
+            AND task_source_id = $2 AND status <> 'Done'
+          RETURNING id
+        )
+        INSERT INTO task_updates (id, task_id, author, body, kind, created_at)
+        SELECT gen_random_uuid()::text, id, $3, $4, 'activity', $1 FROM completed
+      `).bind(now, id, actor.displayName, item.kind === "project"
+        ? "Marked Done when the linked order was delivered"
+        : "Marked Done when the linked booking was completed"));
+    }
+    const results = await db.batch(changes);
+    if (completingOrder) return Response.json({ ok: true, completedTasks: results[1].meta.changes });
     return Response.json({ ok: true });
   } catch (error) {
     console.error("Unable to update work item", error);

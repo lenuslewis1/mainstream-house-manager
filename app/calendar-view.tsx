@@ -1,5 +1,6 @@
 "use client";
 
+import { stageLabel } from "../lib/order-stages";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { CalendarItem, Deliverable } from "../lib/calendar-types";
@@ -22,8 +23,8 @@ export default function CalendarView({ items, deliverables, loading, error, init
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [preview]);
   const events = useMemo<CalendarEvent[]>(() => [
-    ...items.filter(item => item.kind !== "finance" && /^\d{4}-\d{2}-\d{2}$/.test(item.due_date)).map(item => ({ id: `item-${item.id}`, date: item.due_date, title: item.title, kind: item.kind as CalendarEvent["kind"], status: item.status, client: item.client, service: item.service, notes: item.notes, targetKind: item.kind as CalendarEvent["targetKind"], targetId: item.id })),
-    ...deliverables.map(deliverable => ({ id: `deliverable-${deliverable.id}`, date: deliverable.due_date, title: deliverable.title, kind: "deliverable" as const, status: deliverable.status, projectTitle: deliverable.project_title, projectStatus: items.find(item => item.id === deliverable.project_id)?.status || deliverable.project_status, client: deliverable.project_client, notes: deliverable.notes, targetKind: "project" as const, targetId: deliverable.project_id })),
+    ...items.filter(item => item.kind !== "finance" && /^\d{4}-\d{2}-\d{2}$/.test(item.due_date)).map(item => ({ id: `item-${item.id}`, date: item.due_date, title: item.title, kind: item.kind as CalendarEvent["kind"], status: stageLabel(item.status), client: item.client, service: item.service, notes: item.notes, targetKind: item.kind as CalendarEvent["targetKind"], targetId: item.id })),
+    ...deliverables.map(deliverable => ({ id: `deliverable-${deliverable.id}`, date: deliverable.due_date, title: deliverable.title, kind: "deliverable" as const, status: deliverable.status, projectTitle: deliverable.project_title, projectStatus: stageLabel(items.find(item => item.id === deliverable.project_id)?.status || deliverable.project_status), client: deliverable.project_client, notes: deliverable.notes, targetKind: "project" as const, targetId: deliverable.project_id })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title)), [items, deliverables]);
   const byDate = useMemo(() => { const grouped = new Map<string, CalendarEvent[]>(); for (const event of events) grouped.set(event.date, [...(grouped.get(event.date) || []), event]); return grouped; }, [events]);
   const first = new Date(month.getFullYear(), month.getMonth(), 1);

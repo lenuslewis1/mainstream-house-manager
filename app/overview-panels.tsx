@@ -1,5 +1,6 @@
 "use client";
 
+import { orderStages, stageLabel } from "../lib/order-stages";
 import { useMemo, useState } from "react";
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { financialSummary, money } from "../lib/finance";
@@ -8,7 +9,7 @@ import type { CalendarItem, Deliverable } from "../lib/calendar-types";
 
 type OverviewItem = CalendarItem & { amount: string; currency: string; direction: string; price: string; cost: string; project_id: string | null; created_at: number };
 type Event = { id: string; date: string; title: string; kind: string; status: string; targetKind: "lead" | "project" | "task" | "booking"; targetId: string; projectStatus?: string };
-const orderStatuses = ["Planning", "In progress", "In review", "Delivered", "On hold", "Requested", "Confirmed", "Completed", "Cancelled"];
+const orderStatuses = [...orderStages.map(stage => stage.label), "Requested", "Confirmed", "Cancelled"];
 const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
@@ -20,8 +21,8 @@ export default function OverviewPanels({ items, periodItems, recordMonth, delive
   const today = dateKey(new Date());
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const events = useMemo<Event[]>(() => [
-    ...items.filter(item => item.kind !== "finance" && /^\d{4}-\d{2}-\d{2}$/.test(item.due_date)).map(item => ({ id: item.id, date: item.due_date, title: item.title, kind: item.kind, status: item.status, targetKind: item.kind as Event["targetKind"], targetId: item.id })),
-    ...deliverables.filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.due_date)).map(item => ({ id: `deliverable-${item.id}`, date: item.due_date, title: item.title, kind: "deliverable", status: item.status, targetKind: "project" as const, targetId: item.project_id, projectStatus: items.find(project => project.id === item.project_id)?.status || item.project_status })),
+    ...items.filter(item => item.kind !== "finance" && /^\d{4}-\d{2}-\d{2}$/.test(item.due_date)).map(item => ({ id: item.id, date: item.due_date, title: item.title, kind: item.kind, status: stageLabel(item.status), targetKind: item.kind as Event["targetKind"], targetId: item.id })),
+    ...deliverables.filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.due_date)).map(item => ({ id: `deliverable-${item.id}`, date: item.due_date, title: item.title, kind: "deliverable", status: stageLabel(item.status), targetKind: "project" as const, targetId: item.project_id, projectStatus: stageLabel(items.find(project => project.id === item.project_id)?.status || item.project_status) })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title)), [items, deliverables]);
   const eventsByDay = useMemo(() => { const grouped = new Map<string, number>(); events.forEach(event => grouped.set(event.date, (grouped.get(event.date) || 0) + 1)); return grouped; }, [events]);
   const upcoming = events.filter(event => event.date >= today).slice(0, 5);
@@ -30,7 +31,7 @@ export default function OverviewPanels({ items, periodItems, recordMonth, delive
   const days = Array.from({ length: 42 }, (_, index) => { const day = new Date(start); day.setDate(start.getDate() + index); return day; });
 
   const orders = periodItems.filter(item => item.kind === "project" || item.kind === "booking");
-  const statusCounts = orderStatuses.map(status => ({ status, count: orders.filter(order => order.status === status).length })).filter(row => row.count > 0);
+  const statusCounts = orderStatuses.map(status => ({ status, count: orders.filter(order => stageLabel(order.status) === status).length })).filter(row => row.count > 0);
   const months = Array.from({ length: 6 }, (_, index) => new Date(new Date().getFullYear(), new Date().getMonth() - 5 + index, 1));
   const monthly = months.map(date => {
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -62,6 +63,6 @@ export default function OverviewPanels({ items, periodItems, recordMonth, delive
       </> : <p className="overview-empty">Add an order or finance entry to see financial totals here.</p>}
       <button className="overview-panel-link" onClick={onOpenFinance}>View finances <ArrowRight size={16}/></button>
     </section>
-    <section className="overview-panel overview-projects"><div className="overview-panel-head"><div><span className="section-number">{recordMonth ? `DELIVERY / ${recordMonth}` : "DELIVERY / ALL ORDERS"}</span><h2>Order status</h2></div><strong className="overview-total">{orders.length}</strong></div>{loading ? <p className="overview-empty">Loading orders…</p> : orders.length ? <div className="overview-status-chart" role="img" aria-label={statusCounts.map(row => `${row.status}: ${row.count}`).join("; ")}>{statusCounts.map(row => <div className="overview-status-row" key={row.status}><span>{row.status}</span><div className="overview-status-track"><i style={{width: `${row.count / orders.length * 100}%`}}/></div><strong>{row.count}</strong></div>)}</div> : <p className="overview-empty">Add an order or booking to see delivery status here.</p>}<button className="overview-panel-link" onClick={onOpenProjects}>View orders <ArrowRight size={16}/></button></section>
+    <section className="overview-panel overview-projects"><div className="overview-panel-head"><div><span className="section-number">{recordMonth ? `DELIVERY / ${recordMonth}` : "DELIVERY / ALL ORDERS"}</span><h2>Order status</h2></div><strong className="overview-total">{orders.length}</strong></div>{loading ? <p className="overview-empty">Loading orders…</p> : orders.length ? <div className="overview-status-chart" role="img" aria-label={statusCounts.map(row => `${row.status}: ${row.count}`).join("; ")}>{statusCounts.map(row => <div className="overview-status-row" data-tone={orderStages.find(stage => stage.label === row.status)?.tone} key={row.status}><span>{row.status}</span><div className="overview-status-track"><i style={{width: `${row.count / orders.length * 100}%`}}/></div><strong>{row.count}</strong></div>)}</div> : <p className="overview-empty">Add an order or booking to see delivery status here.</p>}<button className="overview-panel-link" onClick={onOpenProjects}>View orders <ArrowRight size={16}/></button></section>
   </div>;
 }
