@@ -67,10 +67,29 @@ async function api(path: string, options?: RequestInit): Promise<{items?: Item[]
   return data;
 }
 
+function RecordSearch({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  function clear() {
+    onChange("");
+    input.current?.focus();
+  }
+  return <div className="search record-search">
+    <Search size={17} aria-hidden="true"/>
+    <input ref={input} value={value} onChange={event => onChange(event.target.value)}
+      placeholder={label} aria-label={label} onKeyDown={event => { if (event.key === "Escape") clear(); }}/>
+    {value && <button type="button" aria-label="Clear search" onClick={clear}><X size={17}/></button>}
+  </div>;
+}
+
 export default function Workspace({role}: {role:TeamRole}) {
   const confirm = useSiteConfirm();
   const [{section, history}, setNavigation] = useState<{section:Section;history:Section[]}>({section:role === "Intern" ? "task" : can(role,"finance") ? "overview" : "order",history:[]});
-  const setSection = useCallback((next:Section) => setNavigation(current => current.section===next ? current : {section:next,history:[...current.history,current.section].slice(-50)}), []);
+  const [query, setQuery] = useState("");
+  const setSection = useCallback((next:Section) => {
+    setQuery("");
+    setNavigation(current => current.section===next ? current : {section:next,history:[...current.history,current.section].slice(-50)});
+  }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [section]);
   function goBack() {
     setNavigation(current => ({section:current.history.at(-1) || "overview",history:current.history.slice(0,-1)}));
     setQuery(""); setExpandItemId(null); setMobileNav(false);
@@ -87,7 +106,6 @@ export default function Workspace({role}: {role:TeamRole}) {
   const [loading, setLoading] = useState(true);
   const [internTaskCount, setInternTaskCount] = useState(0);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
   const [pomaaPrompt, setPomaaPrompt] = useState("");
   const [pomaaContact, setPomaaContact] = useState<ContactKind | null>(null);
   const [dialog, setItemDialog] = useState<Exclude<Kind, "task"> | null>(null);
@@ -110,6 +128,29 @@ export default function Workspace({role}: {role:TeamRole}) {
   const [marketingFocusId,setMarketingFocusId] = useState("");
   const [calendarFocusDate, setCalendarFocusDate] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuClose = useRef<HTMLButtonElement>(null);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    if (!mobileNav) return;
+    const button = menuButton.current;
+    const desktop = window.matchMedia("(min-width: 701px)");
+    const close = () => setMobileNav(false);
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    menuClose.current?.focus();
+    desktop.addEventListener("change", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      desktop.removeEventListener("change", close);
+      document.removeEventListener("keydown", escape);
+      button?.focus({preventScroll:true});
+    };
+  }, [mobileNav]);
   const [busyId, setBusyId] = useState("");
   const [paymentNotice,setPaymentNotice]=useState("");
   const paymentRequests=useRef(new Set<string>());
@@ -119,7 +160,7 @@ export default function Workspace({role}: {role:TeamRole}) {
     try { const data = await api("/api/items"); setItems(data.items || []); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Unable to load records."); }
     finally { setLoading(false); }
-  }, [role]);
+  }, [role, setItems, setLoading, setError]);
   useEffect(() => { void reload(); }, [reload]);
   const reloadDeliverables = useCallback(async () => {
     if(role === "Intern"){setCalendarLoading(false);return;}
@@ -131,7 +172,7 @@ export default function Workspace({role}: {role:TeamRole}) {
       setCalendarError("");
     } catch (cause) { setCalendarError(cause instanceof Error ? cause.message : "Could not load deliverables."); }
     finally { setCalendarLoading(false); }
-  }, [role]);
+  }, [role, setCalendarLoading, setDeliverables, setCalendarError]);
   useEffect(() => { void reloadDeliverables(); }, [reloadDeliverables]);
   const reloadVendors = useCallback(async () => {
     try {
@@ -141,7 +182,7 @@ export default function Workspace({role}: {role:TeamRole}) {
       setVendors(data.contacts || []);
       setVendorError("");
     } catch (cause) { setVendorError(cause instanceof Error ? cause.message : "Could not load vendors."); }
-  }, []);
+  }, [setVendors, setVendorError]);
   useEffect(() => { if (["overview", "order", "finance"].includes(section)) void reloadVendors(); }, [reloadVendors, section]);
   useEffect(() => {
     const context = (document as Document & {modelContext?: {registerTool: (tool: Record<string, unknown>, options: {signal: AbortSignal}) => void | Promise<void>}}).modelContext;
@@ -171,7 +212,7 @@ export default function Workspace({role}: {role:TeamRole}) {
   }
   const visible = useMemo(() => monthItems.filter(item =>
     (section === "overview" || item.kind === section || (section === "order" && (item.kind === "project" || item.kind === "booking"))) &&
-    (!query || [item.title, item.client, item.service, item.status, item.notes].join(" ").toLowerCase().includes(query.toLowerCase()))
+    (!query.trim() || [item.title, item.client, item.service, item.status, item.notes].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
   ), [monthItems, section, query]);
   const navCounts = useMemo(() => {
     const counts=outstandingCounts(monthItems,items);
@@ -233,37 +274,61 @@ export default function Workspace({role}: {role:TeamRole}) {
   const title = section === "overview" ? "Workspace overview" : nav.find(n => n.key === section)?.label || "Workspace";
   const newKind: Kind = section === "overview" ? "lead" : section === "order" ? "project" : section === "pricing" || section === "team" || section === "calendar" || section === "customer" || section === "partner" || section === "ai" || section === "marketing" ? "lead" : section;
   return <div className="shell">
-    <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+    {mobileNav && <div className="menu-shade" aria-hidden="true" onClick={() => setMobileNav(false)}/>}
+    <aside id="workspace-nav" aria-label="Workspace" className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
       <div className="brand"><img src="/mainstream-house-logo.svg" alt="Mainstream House" /></div>
-      <div className="side-caption">WORKSPACE</div>
-      <nav className="navigation" aria-label="Main navigation">{nav.filter(link => role === "Intern" ? link.key === "task" : link.key === "team" ? can(role,"manageTeam") : !can(role,"finance") ? !["overview","finance","ai"].includes(link.key) : true).map(link => <button key={link.key} className={section === link.key ? "nav-link active" : "nav-link"} onClick={() => { setSection(link.key); setMobileNav(false); }}><link.icon size={18} strokeWidth={1.8}/><span>{link.label}</span>{navCounts[link.key] > 0 && <em aria-label={`${navCounts[link.key]} ${link.key === "finance" ? "pending transactions" : "outstanding " + link.label.toLowerCase()}`} title={`${recordMonth || "All time"}: ${navCounts[link.key]} ${link.key === "finance" ? "pending transactions" : "outstanding " + link.label.toLowerCase()}`}>{navCounts[link.key]}</em>}</button>)}{can(role,"finance") && <a className="nav-link" href="/invoices"><FileText size={18} strokeWidth={1.8}/><span>Invoices</span></a>}</nav>
+      <div className="side-caption menu-heading">WORKSPACE
+        <button className="menu-close" ref={menuClose} aria-label="Close menu" onClick={() => setMobileNav(false)}><X size={20}/></button>
+      </div>
+      <nav className="navigation" aria-label="Main navigation">{nav.filter(link => role === "Intern" ? link.key === "task" : link.key === "team" ? can(role,"manageTeam") : !can(role,"finance") ? !["overview","finance","ai"].includes(link.key) : true).map(link => <button key={link.key} aria-current={section === link.key ? "page" : undefined} className={section === link.key ? "nav-link active" : "nav-link"} onClick={() => { setSection(link.key); setMobileNav(false); }}><link.icon size={18} strokeWidth={1.8}/><span>{link.label}</span>{navCounts[link.key] > 0 && <em aria-label={`${navCounts[link.key]} ${link.key === "finance" ? "pending transactions" : "outstanding " + link.label.toLowerCase()}`} title={`${recordMonth || "All time"}: ${navCounts[link.key]} ${link.key === "finance" ? "pending transactions" : "outstanding " + link.label.toLowerCase()}`}>{navCounts[link.key]}</em>}</button>)}{can(role,"finance") && <a className="nav-link" href="/invoices"><FileText size={18} strokeWidth={1.8}/><span>Invoices</span></a>}</nav>
       <div className="sidebar-bottom"><div className="sidebar-account"><span className="side-caption">{role}</span><SignOut /></div><div className="side-footer">MAINSTREAM HOUSE <span>© 2026</span></div></div>
     </aside>
-    <main className="main">
-      <header className="topbar"><div className="topbar-left"><button className="menu-button" onClick={() => setMobileNav(v => !v)} aria-label="Toggle menu"><Menu size={21}/></button><button className="workspace-back" onClick={goBack} disabled={!history.length} aria-label="Go back to previous section" title="Back to previous section"><ArrowLeft size={16}/><span>Back</span></button><span className="breadcrumb">Workspace</span><span className="slash">/</span><strong>{title}</strong></div><div className="topbar-right"><span className="private-pill"><span/> Private workspace</span><div className="avatar" aria-label="Mainstream House">MH</div></div></header>
+    <main className="main" inert={mobileNav}>
+      <header className="topbar"><div className="topbar-left"><button ref={menuButton} aria-controls="workspace-nav" aria-expanded={mobileNav} className="menu-button" onClick={() => setMobileNav(v => !v)} aria-label="Toggle menu"><Menu size={21}/></button><button className="workspace-back" onClick={goBack} disabled={!history.length} aria-label="Go back to previous section" title="Back to previous section"><ArrowLeft size={16}/><span>Back</span></button><span className="breadcrumb">Workspace</span><span className="slash">/</span><strong>{title}</strong></div><div className="topbar-right"><span className="private-pill"><span/> Private workspace</span><div className="avatar" aria-label="Mainstream House">MH</div></div></header>
       <div className="content">
+        {notice && <p className="save-notice" role="status"><CheckCircle2 size={18}/>{notice}</p>}
+        {section === "overview" && <div className="quick-create" role="group" aria-label="Quick actions">
+          <button className="primary-button" onClick={() => setDialog("project")}><Plus size={16}/>New order</button>
+          <button className="outline-button" onClick={() => setDialog("lead")}><Plus size={16}/>New lead</button>
+          <button className="outline-button" onClick={() => setDialog("task")}><Plus size={16}/>New task</button>
+        </div>}
         {section !== "overview" && section !== "task" && <div className="intro"><div><div className="eyebrow"><span className="eyebrow-line"/> MAINSTREAM HOUSE / OPERATIONS</div><h1>{title}</h1><p>
         {section === "pricing" ? "Your shared service price list. Keep rates, options, and quoting terms in one place." : section === "team" ? "Manage your people and choose what each role can access." : section === "marketing" ? "Plan service campaigns, prepare content with Pomaa, and manage your publishing calendar." : section === "ai" ? "Ask anything or use Pomaa to help with workspace records." : section === "lead" ? "Follow each enquiry from first contact to decision." : section === "order" ? "Manage delivery orders and scheduled bookings together." : section === "calendar" ? "See upcoming due dates, order milestones, and delivery progress." : section === "customer" ? "Keep your customer details in one place." : section === "partner" ? "Keep printing and fulfillment vendors close at hand." : "Record income and expenses for the team to review."}</p></div>{section !== "pricing" && section !== "team" && section !== "customer" && section !== "partner" && section !== "calendar" && section !== "ai" && section !== "marketing" && <button className="primary-button" onClick={() => setDialog(newKind)}><Plus size={18}/> New {labels[newKind].toLowerCase()} <ArrowRight size={18}/></button>}</div>}
         {["overview", "lead", "order", "task", "customer", "partner"].includes(section) && <RecordMonthFilter month={recordMonth} currentMonth={currentMonth} onChange={setSelectedMonth}/>}
         {section === "overview" && <OverviewPanels key={currentMonth} items={items} periodItems={monthItems} recordMonth={recordMonth} deliverables={deliverables} loading={loading || calendarLoading} onOpenCalendar={date => { setCalendarFocusDate(date); setSection("calendar"); }} onOpenItem={(kind, id) => { setQuery(""); setSection(kind === "project" || kind === "booking" ? "order" : kind); focusRecord(id); }} onOpenFinance={() => setSection("finance")} onOpenProjects={() => setSection("order")}/>}
         {section === "task" && can(role,"finance") && <TaskAutomation onChanged={reload}/>}
-        {section === "pricing" ? <PricingWorkspace role={role}/> : section === "team" ? <TeamPanel/> : section === "task" ? <TaskBoard role={role} recordMonth={recordMonth} onOutstandingCount={setInternTaskCount} createRequested={createTaskRequested} createNotes={pomaaPrompt} onCreateHandled={()=>{setCreateTaskRequested(false);setPomaaPrompt("");}} revision={items.map(i=>i.id+i.updated_at).join(",")} onChanged={reload} focusId={expandItemId} onFocusHandled={()=>setExpandItemId(null)} onOpenSource={(kind,id)=>{if(kind==="content"){setSection("marketing");setMarketingFocusId(id);}else{setSection("order");focusRecord(id);}}}/> : section === "marketing" ? <MarketingWorkspace focusPostId={marketingFocusId} onFocusHandled={()=>setMarketingFocusId("")}/> : section === "ai" ? <AIWorkspace onOpenForm={(kind, prompt) => { setPomaaPrompt(prompt); if (kind === "customer" || kind === "partner") setPomaaContact(kind); else setDialog(kind); }} items={items} onOrderAdded={() => { void reload(); }} onOpenOrder={id => { setQuery(""); setSection("order"); focusRecord(id); void reload(); }}/> : section === "finance" ? <><FinanceWorkspace items={items} vendors={vendors} loading={loading} busyId={busyId} onDelete={entry => { const item=items.find(i=>i.id===(entry.auto_order_cost?entry.project_id:entry.id)); if(item){if(entry.auto_order_cost)setEditItem(item);else void remove(item); } }} onEdit={entry => { const item=items.find(i=>i.id===(entry.auto_order_cost?entry.project_id:entry.id)); if(item)setEditItem(item); }} onStatus={(entry,status) => { const item=items.find(i=>i.id===entry.id); if(item)void changeStatus(item,status); }} onRecord={(direction,order,category) => { if(direction === "Expense" && order){const source=items.find(i=>i.id===order.id);if(source)setEditItem(source);return;} const balance=order ? orderBalances(items,order.currency || "GHS").find(b=>b.order.id===order.id) : null; setInitialFinance({direction,title:order ? `${direction === "Income" ? "Payment" : "Cost"} for ${order.title}`.slice(0,160) : category || "",client:order?.client || "",amount:balance ? ((direction === "Income" ? balance.balance : balance.costRemaining)/100).toFixed(2) : "",dueDate:new Date().toISOString().slice(0,10),status:"Completed",category:category || (direction==="Expense"&&order?"Printing & production":undefined)}); setDialogProjectId(order?.id || "");setDialog("finance"); }} onOpenOrder={id=>{setSection("order");focusRecord(id);}}/>{error && <AlertMessage message={error} onRetry={reload}/>}</> : (section === "customer" || section === "partner") ? <ContactsPanel key={section} kind={section} recordMonth={recordMonth} /> : section === "calendar" ? <CalendarView key={calendarFocusDate || currentMonth} initialDate={calendarFocusDate || undefined} items={items} deliverables={deliverables} loading={loading || calendarLoading} error={error || calendarError} onRetry={() => { setError(""); setCalendarError(""); void reload(); void reloadDeliverables(); }} onOpenItem={(kind, id) => { setQuery(""); setSection(kind === "project" || kind === "booking" ? "order" : kind); focusRecord(id); }} /> : <><section className="records"><div className="records-head"><div><span className="section-number">01 / YOUR WORK</span><h2>{section === "overview" ? "Recent activity" : `All ${title.toLowerCase()}`}</h2></div><div className="records-actions"><label className="search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search work" aria-label="Search work"/></label>{section === "order" && <>{can(role,"finance") && <button className="outline-button" onClick={() => setSection("ai")}><Sparkles size={17}/> Add from summary</button>}<button className="outline-button" onClick={() => setDialog("booking")}><Plus size={17}/> Add booking</button></>}<button className="outline-button" onClick={() => setDialog(section === "overview" || section === "order" ? "project" : newKind)}><Plus size={17}/> Add {section === "overview" ? "order" : labels[newKind].toLowerCase()}</button></div></div>
+        {section === "pricing" ? <PricingWorkspace role={role}/> : section === "team" ? <TeamPanel/> : section === "task" ? <TaskBoard role={role} recordMonth={recordMonth} onOutstandingCount={setInternTaskCount} createRequested={createTaskRequested} createNotes={pomaaPrompt} onCreateHandled={()=>{setCreateTaskRequested(false);setPomaaPrompt("");}} revision={items.map(i=>i.id+i.updated_at).join(",")} onChanged={reload} focusId={expandItemId} onFocusHandled={()=>setExpandItemId(null)} onOpenSource={(kind,id)=>{if(kind==="content"){setSection("marketing");setMarketingFocusId(id);}else{setSection("order");focusRecord(id);}}}/> : section === "marketing" ? <MarketingWorkspace focusPostId={marketingFocusId} onFocusHandled={()=>setMarketingFocusId("")}/> : section === "ai" ? <AIWorkspace onOpenForm={(kind, prompt) => { setPomaaPrompt(prompt); if (kind === "customer" || kind === "partner") setPomaaContact(kind); else setDialog(kind); }} items={items} onOrderAdded={() => { void reload(); }} onOpenOrder={id => { setQuery(""); setSection("order"); focusRecord(id); void reload(); }}/> : section === "finance" ? <><FinanceWorkspace items={items} vendors={vendors} loading={loading} busyId={busyId} onDelete={entry => { const item=items.find(i=>i.id===(entry.auto_order_cost?entry.project_id:entry.id)); if(item){if(entry.auto_order_cost)setEditItem(item);else void remove(item); } }} onEdit={entry => { const item=items.find(i=>i.id===(entry.auto_order_cost?entry.project_id:entry.id)); if(item)setEditItem(item); }} onStatus={(entry,status) => { const item=items.find(i=>i.id===entry.id); if(item)void changeStatus(item,status); }} onRecord={(direction,order,category) => { if(direction === "Expense" && order){const source=items.find(i=>i.id===order.id);if(source)setEditItem(source);return;} const balance=order ? orderBalances(items,order.currency || "GHS").find(b=>b.order.id===order.id) : null; setInitialFinance({direction,title:order ? `${direction === "Income" ? "Payment" : "Cost"} for ${order.title}`.slice(0,160) : category || "",client:order?.client || "",amount:balance ? ((direction === "Income" ? balance.balance : balance.costRemaining)/100).toFixed(2) : "",dueDate:new Date().toISOString().slice(0,10),status:"Completed",category:category || (direction==="Expense"&&order?"Printing & production":undefined)}); setDialogProjectId(order?.id || "");setDialog("finance"); }} onOpenOrder={id=>{setSection("order");focusRecord(id);}}/>{error && <AlertMessage message={error} onRetry={reload}/>}</> : (section === "customer" || section === "partner") ? <ContactsPanel onShowAll={() => setSelectedMonth("")} key={section} kind={section} recordMonth={recordMonth} /> : section === "calendar" ? <CalendarView key={calendarFocusDate || currentMonth} initialDate={calendarFocusDate || undefined} items={items} deliverables={deliverables} loading={loading || calendarLoading} error={error || calendarError} onRetry={() => { setError(""); setCalendarError(""); void reload(); void reloadDeliverables(); }} onOpenItem={(kind, id) => { setQuery(""); setSection(kind === "project" || kind === "booking" ? "order" : kind); focusRecord(id); }} /> : <><section className="records work-records">
+          <div className="records-head">
+            <h2 aria-live="polite">{query.trim() ? `${visible.length} ${visible.length === 1 ? "result" : "results"} across all statuses` : section === "overview" ? "Recent activity" : `${title} (${visible.length})`}</h2>
+            <div className="records-actions">
+              <RecordSearch label={section === "overview" ? "Search work" : `Search ${title.toLowerCase()}`} value={query} onChange={setQuery}/>
+              {section === "order" && <>{can(role,"finance") && <button className="outline-button" onClick={() => setSection("ai")}><Sparkles size={17}/> Add from summary</button>}<button className="outline-button" onClick={() => setDialog("booking")}><Plus size={17}/> Add booking</button></>}</div></div>
           {error && <AlertMessage message={error} onRetry={() => { setError(""); return reload(); }}/>}
 
           {section==="order"&&paymentNotice&&<p role="status" className="payment-notice">{paymentNotice}</p>}
-          {loading ? <div className="empty">Loading your work…</div> : visible.length === 0 ? <div className="empty"><span className="empty-symbol"><Command size={23}/></span><h3>{query ? "No matching work" : "Nothing on the board yet"}</h3><p>{query ? "Try another search term." : "Add your first record to begin tracking work here."}</p>{!query && <button onClick={() => setDialog(newKind)}><Plus size={16}/> Add {section === "overview" ? "a lead" : `a ${labels[newKind].toLowerCase()}`}</button>}</div> : <WorkTable key={section} canFinance={can(role,"finance")} groupOrders={section === "order"} groupLeads={section === "lead"} onPaid={confirmPaid} onOpenTaskSource={(kind,id)=>{setQuery("");if(kind==="order"){setSection("order");focusRecord(id);}else{setSection("marketing");setMarketingFocusId(id);}}} items={visible} allItems={items} vendors={vendors} deliverables={deliverables} onDeliverablesChanged={reloadDeliverables} expandId={expandItemId} onExpandHandled={() => setExpandItemId(null)} busyId={busyId} onStatus={changeStatus} onDelete={remove} onConvert={convertLead} onEdit={setEditItem} onAddFinance={projectId => { setDialogProjectId(projectId); setDialog("finance"); }} onInvoice={openInvoice} onViewLeadAssets={leadId => { focusRecord(leadId); setSection("lead"); }} convertedLeadIds={convertedLeadIds} />}
+          {loading ? <div className="empty">Loading your work…</div> : visible.length === 0 ? <div className="empty"><span className="empty-symbol"><Command size={23}/></span><h3>{query.trim() ? "No matching records" : recordMonth ? "No records this month" : "No records yet"}</h3>
+            {recordMonth && <button onClick={() => setSelectedMonth("")}>{query.trim() ? "Search all months" : "Show all months"}</button>}
+            {query && <button onClick={() => setQuery("")}>Clear search</button>}
+            </div> : <WorkTable key={section} canFinance={can(role,"finance")} searching={!!query.trim()} groupOrders={section === "order"} groupLeads={section === "lead"} onPaid={confirmPaid} onOpenTaskSource={(kind,id)=>{setQuery("");if(kind==="order"){setSection("order");focusRecord(id);}else{setSection("marketing");setMarketingFocusId(id);}}} items={visible} allItems={items} vendors={vendors} deliverables={deliverables} onDeliverablesChanged={reloadDeliverables} expandId={expandItemId} onExpandHandled={() => setExpandItemId(null)} busyId={busyId} onStatus={changeStatus} onDelete={remove} onConvert={convertLead} onEdit={setEditItem} onAddFinance={projectId => { setDialogProjectId(projectId); setDialog("finance"); }} onInvoice={openInvoice} onViewLeadAssets={leadId => { focusRecord(leadId); setSection("lead"); }} convertedLeadIds={convertedLeadIds} />}
         </section>
         </>}
         <footer className="footer"><div className="footer-help"><CircleHelp size={17}/><div><strong>Keep work together</strong><p>{role === "Intern" ? "Follow your assigned tasks and share progress." : "Track enquiries, orders, vendors, and money."}</p></div></div><span>MAINSTREAM HOUSE / WORKSPACE</span><span>Built for the work behind the work.</span></footer>
       </div>
     </main>
     {pomaaContact && <ContactDialog initialPrompt={pomaaPrompt} kind={pomaaContact} contact={null} onClose={() => { setPomaaContact(null); setPomaaPrompt(""); }} onSaved={() => { setPomaaContact(null); setPomaaPrompt(""); void reload(); void reloadVendors(); }}/>}
-    {dialog && <NewItemDialog onOrderExpense={id=>{const order=items.find(i=>i.id===id);if(order){setDialog(null);setInitialFinance(undefined);setDialogProjectId("");setEditItem(order);}}} initialFinance={initialFinance} initialPrompt={pomaaPrompt} kind={dialog} projects={items.filter(item => item.kind === "project" || item.kind === "booking")} vendors={vendors} vendorError={vendorError} reloadVendors={reloadVendors} initialProjectId={dialogProjectId} onClose={() => { setDialog(null); setInitialFinance(undefined); setPomaaPrompt(""); setDialogProjectId(""); void reload(); }} onCreated={() => { setDialog(null); setInitialFinance(undefined); setPomaaPrompt(""); setDialogProjectId(""); void reload(); }} />}
+    {dialog && <NewItemDialog onOrderExpense={id=>{const order=items.find(i=>i.id===id);if(order){setDialog(null);setInitialFinance(undefined);setDialogProjectId("");setEditItem(order);}}} initialFinance={initialFinance} initialPrompt={pomaaPrompt} kind={dialog} projects={items.filter(item => item.kind === "project" || item.kind === "booking")} vendors={vendors} vendorError={vendorError} reloadVendors={reloadVendors} initialProjectId={dialogProjectId} onClose={() => { setDialog(null); setInitialFinance(undefined); setPomaaPrompt(""); setDialogProjectId(""); void reload(); }} onCreated={() => {
+      setNotice(`${labels[dialog]} saved`);
+      if (dialog !== "finance") {
+        setQuery("");
+        if (recordMonth) setSelectedMonth(null);
+      }
+      setDialog(null); setInitialFinance(undefined); setPomaaPrompt(""); setDialogProjectId(""); void reload(); }} />}
     {editItem && <EditItemDialog item={editItem} projects={items.filter(item => item.kind === "project" || item.kind === "booking")} vendors={vendors} vendorError={vendorError} onClose={() => setEditItem(null)} onSaved={() => { setEditItem(null); void reload(); }} />}
   </div>;
 }
 
-function WorkTable({ canFinance, groupOrders = false, groupLeads = false, onPaid, onOpenTaskSource, items, allItems, vendors, deliverables, onDeliverablesChanged, expandId, onExpandHandled, busyId, onStatus, onDelete, onConvert, onEdit, onAddFinance, onInvoice, onViewLeadAssets, convertedLeadIds }: {
+function WorkTable({ searching, canFinance, groupOrders = false, groupLeads = false, onPaid, onOpenTaskSource, items, allItems, vendors, deliverables, onDeliverablesChanged, expandId, onExpandHandled, busyId, onStatus, onDelete, onConvert, onEdit, onAddFinance, onInvoice, onViewLeadAssets, convertedLeadIds }: {
+  searching: boolean;
   groupOrders?: boolean;
   groupLeads?: boolean;
   onPaid: (item:Item)=>Promise<void>;
@@ -299,9 +364,9 @@ function WorkTable({ canFinance, groupOrders = false, groupLeads = false, onPaid
   }, [expandId, items, groupOrders, groupLeads, convertedLeadIds, onExpandHandled]);
   const completed=(item:Item)=>item.status==="Delivered"||item.status==="Completed";
   const leadCompleted=(item:Item)=>item.status==="Won"||item.status==="Lost"||convertedLeadIds.has(item.id);
-  const grouped=groupOrders||groupLeads;
+  const grouped=!searching && (groupOrders||groupLeads);
   const groupPrefix=groupLeads?"lead":"order";
-  const groups=groupLeads ? [
+  const groups=searching ? [{id:"all",name:"",note:"",rows:items}] : groupLeads ? [
     {id:"outstanding",name:"Outstanding leads",note:"New leads, follow-ups, and proposals still in progress.",rows:items.filter(item=>!leadCompleted(item))},
     {id:"completed",name:"Completed leads",note:"Won, lost, and converted leads.",rows:items.filter(leadCompleted)},
   ] : groupOrders ? [
@@ -323,7 +388,7 @@ function WorkTable({ canFinance, groupOrders = false, groupLeads = false, onPaid
     else return;
     event.preventDefault();setOrderTab(groups[next].id);
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-  }}>{group.name} <span>{group.rows.length}</span></button>)}</TopScrollArea>}{groups.map(group=><section hidden={grouped && group.id!==selectedTab} key={group.id} id={grouped?`${groupPrefix}-panel-${group.id}`:undefined} role={grouped?"tabpanel":undefined} aria-labelledby={grouped?`${groupPrefix}-tab-${group.id}`:undefined} tabIndex={grouped?0:undefined} className={grouped?"order-group":undefined}>{grouped&&<div className="order-group-heading"><p>{group.note}</p></div>}{group.rows.length ? <TopScrollArea className="table-wrap"><table><thead><tr><th>WORK</th><th>CLIENT</th><th>SERVICE / TYPE</th><th>DATE / AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{group.rows.map(item => {
+  }}>{group.name} <span>{group.rows.length}</span></button>)}</TopScrollArea>}{groups.map(group=><section hidden={grouped && group.id!==selectedTab} key={group.id} id={grouped?`${groupPrefix}-panel-${group.id}`:undefined} role={grouped?"tabpanel":undefined} aria-labelledby={grouped?`${groupPrefix}-tab-${group.id}`:undefined} tabIndex={grouped?0:undefined} className={grouped?"order-group":undefined}>{grouped&&<div className="order-group-heading"><p>{group.note}</p></div>}{group.rows.length ? <TopScrollArea className="table-wrap"><table className="record-list"><thead><tr><th>WORK</th><th>CLIENT</th><th>SERVICE / TYPE</th><th>DATE / AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{group.rows.map(item => {
     const converted = item.kind === "lead" && convertedLeadIds.has(item.id);
     const expandable = item.kind !== "finance";
     const open = expandedId === item.id;
@@ -333,10 +398,10 @@ function WorkTable({ canFinance, groupOrders = false, groupLeads = false, onPaid
       if(isModalRecord(item)&&!(event.target as Element).closest('button,a,input,select,textarea,label,[role="button"]')){event.currentTarget.focus();setExpandedId(item.id);}
     }} onKeyDown={event=>{if(isModalRecord(item)&&event.target===event.currentTarget&&(event.key==="Enter"||event.key===" ")){event.preventDefault();setExpandedId(item.id);}}}>
       <td>{expandable ? <button className="item-title detail-title" onClick={() => setExpandedId(open ? null : item.id)} aria-expanded={open} aria-haspopup={isModalRecord(item)?"dialog":undefined} aria-controls={open?`details-${item.id}`:undefined}>{item.title}<ChevronDown size={15} className={open ? "chevron-open" : ""}/></button> : <div className="item-title">{item.title}</div>}<div className="item-kind">{labels[item.kind]}{item.task_source_kind ? ` · AI from ${item.task_source_kind}` : ""}{item.source_lead_id ? " · From lead" : ""}{item.notes ? ` · ${item.notes}` : ""}</div>{(item.kind === "lead" || item.kind === "project" || item.kind === "booking") && <div className="item-kind">Added by: {item.created_by_name || "Not recorded"}</div>}</td>
-      <td>{item.client || <span className="muted">—</span>}</td>
-      <td>{item.kind === "finance" ? <>{item.direction}{item.project_id && <div className="item-kind">{allItems.find(project => project.id === item.project_id)?.title || "Order removed"}</div>}</> : <>{item.service || ((item.kind === "project" || item.kind === "booking") ? <button type="button" className="convert-button" onClick={() => onEdit(item)}>Assign service</button> : <span className="muted">—</span>)}{item.vendor_id && <div className="item-kind">Vendor: {vendors.find(vendor => vendor.id === item.vendor_id)?.name || "Unavailable"}</div>}</>}</td>
-      <td>{item.kind === "finance" ? money(cents(item.amount), item.currency) : item.due_date ? new Date(`${item.due_date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : <span className="muted">—</span>}</td>
-      <td><select className={`status status-${item.status.toLowerCase().replaceAll(" ", "-")}`} aria-label={`Status for ${item.title}`} disabled={busyId === item.id || converted} value={item.status} onChange={event => void onStatus(item, event.target.value)}>{statuses[item.kind].map(status => <option key={status}>{status}</option>)}</select></td>
+      <td data-label="Client">{item.client || <span className="muted">—</span>}</td>
+      <td data-label="Service / type">{item.kind === "finance" ? <>{item.direction}{item.project_id && <div className="item-kind">{allItems.find(project => project.id === item.project_id)?.title || "Order removed"}</div>}</> : <>{item.service || ((item.kind === "project" || item.kind === "booking") ? <button type="button" className="convert-button" onClick={() => onEdit(item)}>Assign service</button> : <span className="muted">—</span>)}{item.vendor_id && <div className="item-kind">Vendor: {vendors.find(vendor => vendor.id === item.vendor_id)?.name || "Unavailable"}</div>}</>}</td>
+      <td data-label="Date / amount">{item.kind === "finance" ? money(cents(item.amount), item.currency) : item.due_date ? new Date(`${item.due_date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : <span className="muted">—</span>}</td>
+      <td data-label="Status"><select className={`status status-${item.status.toLowerCase().replaceAll(" ", "-")}`} aria-label={`Status for ${item.title}`} disabled={busyId === item.id || converted} value={item.status} onChange={event => void onStatus(item, event.target.value)}>{statuses[item.kind].map(status => <option key={status}>{status}</option>)}</select></td>
       <td><div className="row-actions">{payment&&<button type="button" className={`convert-button payment-confirm-button ${payment.price>0&&payment.balance===0?"payment-settled":""}`} disabled={busyId===item.id||(payment.price>0&&payment.balance===0)} title={payment.price<=0?"Set an order price before confirming payment":payment.balance===0?"This order is paid in full":pendingPayment?"Review the existing pending payment":`Confirm ${money(payment.balance,item.currency||"GHS")} received`} onClick={()=>{if(payment.price<=0)onEdit(item);else if(pendingPayment)onEdit(pendingPayment);else void onPaid(item);}}>{payment.price>0&&payment.balance===0?<CheckCircle2 size={14}/>:<Wallet size={14}/>} {payment.price<=0?"Set price":payment.balance===0?"Paid in full":pendingPayment?"Review pending":"Confirm payment"}</button>}{item.kind==="task" && item.task_source_id && <button className="convert-button" onClick={()=>onOpenTaskSource(item.task_source_kind||"order",item.task_source_id!)}>View {item.task_source_kind==="content"?"content":"order"}<ArrowRight size={14}/></button>}{item.kind === "lead" && !converted ? <button className="convert-button" disabled={busyId === item.id} onClick={() => void onConvert(item)}>Convert to order <ArrowRight size={14}/></button> : converted ? <span className="converted-label">Order created</span> : null}{canFinance && (item.kind === "project" || item.kind === "booking") && <button className="convert-button" disabled={busyId === item.id} onClick={() => void onInvoice(item)}><FileText size={14}/> Invoice</button>}{item.kind === "project" && item.source_lead_id && <button className="convert-button" onClick={() => onViewLeadAssets(item.source_lead_id!)}>Lead assets <Paperclip size={14}/></button>}{expandable && <button className="convert-button" onClick={() => setExpandedId(open ? null : item.id)} aria-expanded={open} aria-haspopup={isModalRecord(item)?"dialog":undefined} aria-controls={open?`details-${item.id}`:undefined}>{open ? "Hide details" : "View details"}<ChevronDown size={14} className={open ? "chevron-open" : ""}/></button>}{<button className="icon-button" disabled={busyId === item.id} onClick={() => onEdit(item)} aria-label={`Edit ${item.title}`} title="Edit"><Pencil size={16}/></button>}<button className="delete-button" disabled={busyId === item.id} onClick={() => void onDelete(item)} aria-label={`Delete ${item.title}`}><X size={16}/></button></div></td>
     </tr>{expandable && open && !isModalRecord(item) && <tr className="details-row" id={`details-${item.id}`}><td colSpan={6}>{renderDetails(item)}</td></tr>}</Fragment>;
   })}</tbody></table></TopScrollArea> : <p className="order-group-empty">No {group.name.toLowerCase()} match this view.</p>}</section>)}{modalItem&&<RecordDetailsModal item={modalItem} onClose={()=>setExpandedId(null)}>
@@ -525,7 +590,7 @@ function EditItemDialog({ item, projects, vendors, vendorError, onClose, onSaved
   {showCustomerDialog && <ContactDialog kind="customer" contact={null} onClose={() => setShowCustomerDialog(false)} onSaved={(id, name) => { setCreatedCustomer({ id, name }); setClient(name); setShowCustomerDialog(false); void reloadCustomers(); }}/>}</>;
 }
 
-function ContactsPanel({ kind, recordMonth }: { kind: ContactKind; recordMonth: string }) {
+function ContactsPanel({ onShowAll, kind, recordMonth }: { onShowAll: () => void;  kind: ContactKind; recordMonth: string }) {
   const confirm = useSiteConfirm();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [query, setQuery] = useState("");
@@ -547,11 +612,13 @@ function ContactsPanel({ kind, recordMonth }: { kind: ContactKind; recordMonth: 
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete contact."); }
     finally { setBusyId(""); }
   }
-  const visible = contacts.filter(contact => (!recordMonth || createdMonth(contact.created_at) === recordMonth) && (!query || [contact.name, contact.contact_person, contact.phone, contact.email, contact.specialty, contact.location, contact.notes].join(" ").toLowerCase().includes(query.toLowerCase())));
-  return <section className="records"><div className="records-head"><div><span className="section-number">01 / YOUR {noun.toUpperCase()}S</span><h2>{kind === "customer" ? "Customer directory" : "Vendor directory"}</h2></div><div className="records-actions"><label className="search"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${noun}s`} aria-label={`Search ${noun}s`}/></label><button className="outline-button" onClick={() => setDialog("new")}><Plus size={17}/> Add {noun}</button></div></div>
+  const visible = contacts.filter(contact => (!recordMonth || createdMonth(contact.created_at) === recordMonth) && (!query.trim() || [contact.name, contact.contact_person, contact.phone, contact.email, contact.specialty, contact.location, contact.notes].join(" ").toLowerCase().includes(query.trim().toLowerCase())));
+  return <section className="records"><div className="records-head"><div><span className="section-number">01 / YOUR {noun.toUpperCase()}S</span><h2>{kind === "customer" ? "Customer directory" : "Vendor directory"}</h2></div><div className="records-actions"><RecordSearch label={`Search ${noun}s`} value={query} onChange={setQuery}/><button className="outline-button" onClick={() => setDialog("new")}><Plus size={17}/> Add {noun}</button></div></div>
     {error && <AlertMessage message={error} onRetry={() => { setError(""); return reload(); }}/>}
-    {loading ? <div className="empty">Loading {noun}s…</div> : visible.length ? <TopScrollArea className="table-wrap"><table><thead><tr><th>NAME</th><th>CONTACT</th><th>PHONE / EMAIL</th><th>{kind === "partner" ? "SERVICES" : "DETAILS"}</th>{kind === "partner" && <th>LOCATION</th>}<th>ACTION</th></tr></thead><tbody>{visible.map(contact => <tr key={contact.id}><td><div className="item-title">{contact.name}</div>{contact.notes && <div className="item-kind" title={contact.notes}>{contact.notes}</div>}</td><td>{contact.contact_person || <span className="muted">—</span>}</td><td><div className="contact-links">{contact.phone && <a href={`tel:${contact.phone}`}>{contact.phone}</a>}{contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}{!contact.phone && !contact.email && <span className="muted">—</span>}</div></td><td>{(kind === "partner" ? displayVendorServices(contact.specialty) : contact.specialty) || <span className="muted">—</span>}</td>{kind === "partner" && <td>{contact.location || <span className="muted">—</span>}</td>}<td><div className="row-actions"><button className="icon-button" onClick={() => setDialog(contact)} aria-label={`Edit ${contact.name}`} title="Edit"><Pencil size={16}/></button><button className="delete-button" disabled={busyId === contact.id} onClick={() => void remove(contact)} aria-label={`Delete ${contact.name}`}><X size={16}/></button></div></td></tr>)}</tbody></table></TopScrollArea> : <div className="empty"><span className="empty-symbol">{kind === "customer" ? <UserRound size={23}/> : <Handshake size={23}/>}</span><h3>{query ? "No matching contacts" : `No ${noun}s saved yet`}</h3><p>{query ? "Try another search term." : `Save your first ${noun} to keep their details handy.`}</p>{!query && <button onClick={() => setDialog("new")}><Plus size={16}/> Add {noun}</button>}</div>}
-    {dialog && <ContactDialog key={dialog === "new" ? "new" : dialog.id} kind={kind} contact={dialog === "new" ? null : dialog} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); void reload(); }} />}
+    {loading ? <div className="empty">Loading {noun}s…</div> : visible.length ? <TopScrollArea className="table-wrap"><table className="record-list"><thead><tr><th>NAME</th><th>CONTACT</th><th>PHONE / EMAIL</th><th>{kind === "partner" ? "SERVICES" : "DETAILS"}</th>{kind === "partner" && <th>LOCATION</th>}<th>ACTION</th></tr></thead><tbody>{visible.map(contact => <tr key={contact.id}><td><div className="item-title">{contact.name}</div>{contact.notes && <div className="item-kind" title={contact.notes}>{contact.notes}</div>}</td><td data-label="Contact">{contact.contact_person || <span className="muted">—</span>}</td><td data-label="Phone / email"><div className="contact-links">{contact.phone && <a href={`tel:${contact.phone}`}>{contact.phone}</a>}{contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}{!contact.phone && !contact.email && <span className="muted">—</span>}</div></td><td data-label="Details">{(kind === "partner" ? displayVendorServices(contact.specialty) : contact.specialty) || <span className="muted">—</span>}</td>{kind === "partner" && <td data-label="Location">{contact.location || <span className="muted">—</span>}</td>}<td><div className="row-actions"><button className="icon-button" onClick={() => setDialog(contact)} aria-label={`Edit ${contact.name}`} title="Edit"><Pencil size={16}/></button><button className="delete-button" disabled={busyId === contact.id} onClick={() => void remove(contact)} aria-label={`Delete ${contact.name}`}><X size={16}/></button></div></td></tr>)}</tbody></table></TopScrollArea> : <div className="empty"><span className="empty-symbol">{kind === "customer" ? <UserRound size={23}/> : <Handshake size={23}/>}</span><h3>{query.trim() ? "No matching contacts" : recordMonth ? `No ${noun}s this month` : `No ${noun}s saved yet`}</h3>
+      {recordMonth && <button onClick={onShowAll}>{query.trim() ? "Search all months" : "Show all months"}</button>}
+      {query && <button onClick={() => setQuery("")}>Clear search</button>}</div>}
+    {dialog && <ContactDialog key={dialog === "new" ? "new" : dialog.id} kind={kind} contact={dialog === "new" ? null : dialog} onClose={() => setDialog(null)} onSaved={() => { if (dialog === "new") { setQuery(""); if (recordMonth && recordMonth !== createdMonth(Date.now())) onShowAll(); } setDialog(null); void reload(); }} />}
   </section>;
 }
 

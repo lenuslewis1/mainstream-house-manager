@@ -32,6 +32,7 @@ export function RecordMonthFilter({ month, currentMonth, onChange, customPeriod 
   onChange: (month: string | null) => void;
   customPeriod?: boolean;
 }) {
+  const [draftYear, setDraftYear] = useState<string | null>(null);
   function moveMonth(offset: number) {
     if (!month) return;
     const date = new Date(`${month}-01T00:00:00Z`);
@@ -59,8 +60,12 @@ export function RecordMonthFilter({ month, currentMonth, onChange, customPeriod 
               </Select.Content>
             </Select.Portal>
           </Select.Root>
-          <input className="record-month-year" aria-label="Record year" type="number" min="1" max="9999" value={Number((month || currentMonth).slice(0,4))} onChange={event => {
+          <input className="record-month-year" aria-label="Record year" type="number" min="1" max="9999" value={draftYear ?? (month || currentMonth).slice(0,4)}
+            onBlur={() => setDraftYear(null)}
+            onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+            onChange={event => {
             const year=event.target.value;
+            setDraftYear(year);
             if (/^\d{4}$/.test(year) && event.target.validity.valid) onChange(`${year}-${(month || currentMonth).slice(5)}`);
           }}/>
         </div>
