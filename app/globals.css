@@ -602,3 +602,22 @@ td{border-color:#f2eaf3;color:#6a5b70}
 .finance-workspace .fin-row-actions{gap:10px;align-items:center}
 .fin-row-actions button.fin-link{margin:0}
 .fin-toolbar .fin-actions button{height:46px}
+
+.order-payment{margin:auto;width:min(420px,calc(100% - 28px));max-height:92dvh;border:0;border-radius:18px;background:white;color:#241331;padding:clamp(16px,5vw,26px);box-shadow:0 22px 80px #1c0c3440}
+.order-payment::backdrop{background:#170b24a3}
+.order-payment h2{font-size:24px;font-weight:600;letter-spacing:-.04em}
+.order-payment p{font-size:14px;color:#63506d;overflow-wrap:anywhere}
+.order-payment dl{margin:18px 0;padding:14px;background:#f8f5fa;border-radius:12px;font-size:14px}
+.order-payment dl div,.receipt-actions,.receipt-input{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.order-payment dl div+div{margin-top:8px}
+.order-payment dl div:last-child{border-top:1px solid #dfd5e4;padding-top:10px;font-weight:700}
+.order-payment dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right}
+.order-payment label{font-size:14px;font-weight:600}
+.receipt-input{margin:6px 0 10px}
+.receipt-input input{min-width:0;flex:1;font-size:18px;border:1px solid #aa9bb1;border-radius:8px;padding:10px}
+.order-payment button{min-height:46px;justify-content:center;padding:8px 12px}
+.receipt-actions{margin-top:22px;justify-content:flex-end}
+.receipt-actions .primary-button{flex:1}
+.order-payment button:disabled{cursor:not-allowed}
+.order-payment [role=alert],.receipt-input:has([aria-invalid=true])+p{color:#9e203c}
+.order-payment :focus-visible{outline:3px solid #b02272;outline-offset:2px}
